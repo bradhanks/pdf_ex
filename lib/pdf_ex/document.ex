@@ -8,15 +8,23 @@ defmodule PdfEx.Document do
           | {:compressed, object_id(), non_neg_integer()}
           | :free
 
+  @type dirty_entry() :: {:update, any()} | :free
+
   @type t :: %__MODULE__{
           source: binary(),
+          revision_xref_offset: non_neg_integer() | nil,
+          xref_style: :classic | :stream | nil,
           xref_map: %{ref_key() => offset_entry()},
           trailer: map(),
-          object_cache: %{ref_key() => any()}
+          object_cache: %{ref_key() => any()},
+          dirty_objects: %{ref_key() => dirty_entry()}
         }
 
   defstruct source: <<>>,
+            revision_xref_offset: nil,
+            xref_style: nil,
             xref_map: %{},
             trailer: %{},
-            object_cache: %{}
+            object_cache: %{},
+            dirty_objects: %{}
 end
