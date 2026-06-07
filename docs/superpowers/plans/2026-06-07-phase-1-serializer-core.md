@@ -6,7 +6,7 @@
 
 **Architecture:** Pure functions only (no processes). Extend the existing `PdfEx.Document` struct (not a parallel `Model.Document`). Untouched objects are never rewritten — edits append a new object section + xref + trailer onto the original bytes. The default path matches the source's xref style (classic table or PDF 1.5+ xref stream).
 
-**Tech Stack:** Elixir, `:zlib` (OTP), `:erlang.float_to_binary`, `:telemetry`. Zero external deps. Tests use ExUnit + the existing `PdfEx.Support.PdfBuilder`.
+**Tech Stack:** Elixir, `:zlib` (OTP), `:erlang.float_to_binary`. Zero external deps (no `:telemetry` — observability deferred to keep the zero-dep mandate). Tests use ExUnit + the existing `PdfEx.Support.PdfBuilder`.
 
 **Spec:** `docs/superpowers/specs/phase-1/2026-06-07-pdf_ex_idm_architecture.md` (constraints A, B, C, D, F, H, I).
 
@@ -143,7 +143,12 @@ defmodule PdfEx.OpenCaptureTest do
   alias PdfEx.Support.PdfBuilder
 
   test "open/1 records the parse-time startxref and a classic xref style" do
-    bytes = PdfBuilder.minimal_pdf()
+    bytes =
+      PdfBuilder.new()
+      |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+      |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
+      |> PdfBuilder.add_object("<< /Type /Page /MediaBox [0 0 612 792] /Resources << >> >>")
+      |> PdfBuilder.build()
     {:ok, doc} = PdfEx.open(bytes)
     assert is_integer(doc.revision_xref_offset) and doc.revision_xref_offset > 0
     assert doc.xref_style == :classic
@@ -151,7 +156,7 @@ defmodule PdfEx.OpenCaptureTest do
 end
 ```
 
-(If `PdfBuilder` exposes a differently-named builder, use that one — e.g. `PdfBuilder.build/0`/`build/1`. Inspect `test/support/pdf_builder.ex` and call the existing minimal-PDF function.)
+(The builder pipeline above mirrors `test/pdf_ex/cos/dos_guard_test.exs` — the real `PdfEx.Support.PdfBuilder` API is `new/1 |> add_object/2 |> add_stream_object/2 |> build/1`.)
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -604,13 +609,23 @@ defmodule PdfEx.SerializerTest do
   alias PdfEx.Serializer
 
   test "fix A — unmutated document round-trips byte-for-byte" do
-    bytes = PdfBuilder.minimal_pdf()
+    bytes =
+      PdfBuilder.new()
+      |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+      |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
+      |> PdfBuilder.add_object("<< /Type /Page /MediaBox [0 0 612 792] /Resources << >> >>")
+      |> PdfBuilder.build()
     {:ok, doc} = PdfEx.open(bytes)
     assert Serializer.serialize(doc, []) == bytes
   end
 
   test "single appended object re-parses; original is a byte prefix; original objects still resolve" do
-    bytes = PdfBuilder.minimal_pdf()
+    bytes =
+      PdfBuilder.new()
+      |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+      |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
+      |> PdfBuilder.add_object("<< /Type /Page /MediaBox [0 0 612 792] /Resources << >> >>")
+      |> PdfBuilder.build()
     {:ok, doc} = PdfEx.open(bytes)
 
     new_id = doc.trailer[:Size]
@@ -648,12 +663,10 @@ defmodule PdfEx.Serializer do
   alias PdfEx.COS.Serializer, as: COS
   alias PdfEx.XRef.{Builder, StreamBuilder}
 
+  # Pure function — no telemetry dependency (zero-dep mandate). Observability is
+  # deferred; consumers may wrap, or an optional :telemetry dep can be added later.
   @spec serialize(Document.t(), keyword()) :: binary()
-  def serialize(%Document{} = doc, opts \\ []) do
-    :telemetry.span([:pdf_ex, :serialize], %{dirty: map_size(doc.dirty_objects)}, fn ->
-      {do_serialize(doc, opts), %{}}
-    end)
-  end
+  def serialize(%Document{} = doc, opts \\ []), do: do_serialize(doc, opts)
 
   # fix A: nothing dirty -> original bytes verbatim.
   defp do_serialize(%Document{dirty_objects: d} = doc, _opts) when map_size(d) == 0, do: doc.source
