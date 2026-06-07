@@ -6,7 +6,7 @@
 
 **Architecture:** Pure functions only (no processes). Extend the existing `PdfEx.Document` struct (not a parallel `Model.Document`). Untouched objects are never rewritten — edits append a new object section + xref + trailer onto the original bytes. The default path matches the source's xref style (classic table or PDF 1.5+ xref stream).
 
-**Tech Stack:** Elixir, `:zlib` (OTP), `:erlang.float_to_binary`. Zero external deps (no `:telemetry` — observability deferred to keep the zero-dep mandate). Tests use ExUnit + the existing `PdfEx.Support.PdfBuilder`.
+**Tech Stack:** Elixir, `:zlib` (OTP), `:erlang.float_to_binary`, `:telemetry` (added as a runtime dep). Tests use ExUnit + the existing `PdfEx.Support.PdfBuilder`.
 
 **Spec:** `docs/superpowers/specs/phase-1/2026-06-07-pdf_ex_idm_architecture.md` (constraints A, B, C, D, F, H, I).
 
@@ -663,10 +663,12 @@ defmodule PdfEx.Serializer do
   alias PdfEx.COS.Serializer, as: COS
   alias PdfEx.XRef.{Builder, StreamBuilder}
 
-  # Pure function — no telemetry dependency (zero-dep mandate). Observability is
-  # deferred; consumers may wrap, or an optional :telemetry dep can be added later.
   @spec serialize(Document.t(), keyword()) :: binary()
-  def serialize(%Document{} = doc, opts \\ []), do: do_serialize(doc, opts)
+  def serialize(%Document{} = doc, opts \\ []) do
+    :telemetry.span([:pdf_ex, :serialize], %{dirty: map_size(doc.dirty_objects)}, fn ->
+      {do_serialize(doc, opts), %{}}
+    end)
+  end
 
   # fix A: nothing dirty -> original bytes verbatim.
   defp do_serialize(%Document{dirty_objects: d} = doc, _opts) when map_size(d) == 0, do: doc.source

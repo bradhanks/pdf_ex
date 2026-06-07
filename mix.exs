@@ -13,7 +13,7 @@ defmodule PdfEx.MixProject do
   end
 
   def application do
-    [extra_applications: [:logger]]
+    [extra_applications: [:logger, :telemetry]]
   end
 
   defp elixirc_paths(:test), do: ["lib", "test/support"]
@@ -21,6 +21,7 @@ defmodule PdfEx.MixProject do
 
   defp deps do
     [
+      {:telemetry, "~> 1.3"},
       {:dialyxir, "~> 1.4", only: [:dev], runtime: false}
     ]
   end
