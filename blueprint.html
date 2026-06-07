@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>pdf_ex: Technical Blueprint & Implementation Plan</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --ink: #0f172a;
+            --muted: #475569;
+            --light: #94a3b8;
+            --rule: #e2e8f0;
+            --code-bg: #f8fafc;
+            --accent: #1d4ed8;
+            --accent-light: #dbeafe;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            color: var(--ink);
+            background: #f1f5f9;
+            line-height: 1.65;
+            font-size: 10.5pt;
+        }
+
+        /* ─── Print bar ─── */
+        .printbar {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: #0f172a;
+            color: #f8fafc;
+            padding: 10px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+        .printbar strong { font-size: 14px; }
+        .printbar span { font-size: 11px; color: #94a3b8; }
+        .printbar button {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 13px;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        .printbar button:hover { background: #1e40af; }
+
+        /* ─── Document shell ─── */
+        .doc {
+            max-width: 860px;
+            margin: 32px auto;
+            background: #fff;
+            border: 1px solid var(--rule);
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,.08);
+            padding: 64px 72px;
+        }
+
+        /* ─── Cover ─── */
+        .cover {
+            text-align: center;
+            padding: 64px 0 80px;
+        }
+        .cover .tag {
+            display: inline-block;
+            background: var(--accent-light);
+            color: var(--accent);
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: .1em;
+            text-transform: uppercase;
+            padding: 4px 12px;
+            border-radius: 99px;
+            margin-bottom: 20px;
+        }
+        .cover h1 {
+            font-size: 52pt;
+            font-weight: 800;
+            letter-spacing: -.03em;
+            color: var(--ink);
+            line-height: 1;
+            margin-bottom: 12px;
+        }
+        .cover .subtitle {
+            font-size: 18pt;
+            font-weight: 300;
+            color: var(--muted);
+            margin-bottom: 32px;
+        }
+        .cover .rule { width: 60px; height: 3px; background: var(--accent); margin: 0 auto 40px; border-radius: 99px; }
+        .cover .meta {
+            display: inline-grid;
+            grid-template-columns: auto auto;
+            gap: 6px 24px;
+            text-align: left;
+            font-size: 10pt;
+            border-top: 1px solid var(--rule);
+            border-bottom: 1px solid var(--rule);
+            padding: 18px 32px;
+        }
+        .cover .meta .label { color: var(--light); font-size: 9pt; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+        .cover .meta .value { color: var(--ink); font-weight: 600; }
+
+        /* ─── Sections ─── */
+        .section { padding: 40px 0; border-bottom: 1px solid var(--rule); }
+        .section:last-child { border-bottom: none; }
+
+        h2 {
+            font-size: 18pt;
+            font-weight: 700;
+            color: var(--ink);
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid var(--rule);
+        }
+        h2 .num {
+            display: inline-block;
+            background: var(--accent);
+            color: #fff;
+            font-size: 10pt;
+            font-weight: 700;
+            padding: 2px 9px;
+            border-radius: 4px;
+            margin-right: 10px;
+            vertical-align: middle;
+        }
+
+        h3 {
+            font-size: 11.5pt;
+            font-weight: 600;
+            color: var(--ink);
+            margin: 24px 0 10px;
+        }
+
+        p { margin-bottom: 14px; color: #334155; }
+
+        /* ─── Code blocks ─── */
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--rule);
+            border-radius: 6px;
+            padding: 20px 22px;
+            overflow-x: auto;
+            margin: 16px 0 20px;
+            font-family: 'Fira Code', 'Courier New', monospace;
+            font-size: 8.5pt;
+            line-height: 1.55;
+        }
+        code {
+            font-family: 'Fira Code', 'Courier New', monospace;
+            background: var(--code-bg);
+            border: 1px solid var(--rule);
+            border-radius: 3px;
+            padding: 1px 5px;
+            font-size: 8.5pt;
+        }
+        pre code { background: none; border: none; padding: 0; font-size: inherit; }
+
+        /* ─── Lists ─── */
+        ul, ol { padding-left: 22px; margin-bottom: 14px; }
+        li { margin-bottom: 6px; color: #334155; }
+        li strong { color: var(--ink); }
+
+        /* ─── Roadmap phases ─── */
+        .phases { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
+        .phase {
+            border-left: 4px solid var(--accent);
+            padding: 14px 18px;
+            background: #f8fafc;
+            border-radius: 0 6px 6px 0;
+        }
+        .phase .phase-title { font-weight: 700; font-size: 11pt; margin-bottom: 4px; }
+        .phase .phase-weeks { font-size: 9pt; color: var(--accent); font-weight: 600; margin-bottom: 6px; }
+        .phase p { margin-bottom: 0; font-size: 10pt; }
+
+        /* ─── ASCII diagram ─── */
+        .diagram {
+            background: var(--code-bg);
+            border: 1px solid var(--rule);
+            border-radius: 6px;
+            padding: 20px 22px;
+            font-family: 'Fira Code', monospace;
+            font-size: 8pt;
+            line-height: 1.6;
+            margin: 16px 0 20px;
+            white-space: pre;
+            overflow-x: auto;
+        }
+
+        /* ─── Call-out boxes ─── */
+        .callout {
+            background: #fefce8;
+            border: 1px solid #fde047;
+            border-left: 4px solid #ca8a04;
+            border-radius: 0 6px 6px 0;
+            padding: 14px 18px;
+            margin: 16px 0;
+            font-size: 10pt;
+        }
+        .callout strong { color: #713f12; }
+
+        /* ─── Print styles ─── */
+        @media print {
+            body { background: #fff; font-size: 9pt; }
+            .printbar { display: none; }
+            .doc {
+                max-width: 100%;
+                margin: 0;
+                border: none;
+                border-radius: 0;
+                box-shadow: none;
+                padding: 0 1.5cm;
+            }
+            .cover { padding: 3cm 0 4cm; }
+            h2, h3 { page-break-after: avoid; }
+            pre, .diagram { page-break-inside: avoid; white-space: pre-wrap; word-break: break-all; }
+            .section { page-break-before: always; border-bottom: none; }
+            .section:first-of-type { page-break-before: avoid; }
+            .cover + .section { page-break-before: always; }
+            a { color: inherit; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="printbar">
+    <div>
+        <strong>pdf_ex Architecture Blueprint</strong><br>
+        <span>Open in Chrome or Safari · Press Cmd+P · Choose "Save as PDF"</span>
+    </div>
+    <button onclick="window.print()">Print / Save PDF</button>
+</div>
+
+<div class="doc">
+
+    <!-- ═══════════════════════════════ COVER ═══════════════════════════════ -->
+    <div class="cover">
+        <div class="tag">Native BEAM PDF Engine</div>
+        <h1>pdf_ex</h1>
+        <p class="subtitle">Technical Architecture Blueprint &amp; Implementation Plan</p>
+        <div class="rule"></div>
+        <div class="meta">
+            <span class="label">Project Code</span>   <span class="value">pdf_ex (Pure Elixir)</span>
+            <span class="label">Runtime Target</span> <span class="value">Erlang / BEAM / OTP</span>
+            <span class="label">Memory Model</span>   <span class="value">Refc Binary Isolation</span>
+            <span class="label">Parse Strategy</span> <span class="value">Tail-First Bootstrap, O(1) Seek</span>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════ §1: CLAUDE.md ═══════════════════════════════ -->
+    <div class="section">
+        <h2><span class="num">1</span>CLAUDE.md — Developer Workspace Reference</h2>
+        <p>This file lives at the project root and serves as the authoritative reference for build commands, code-style rules, and architectural philosophy.</p>
+
+        <h3>Build, Test &amp; Quality Commands</h3>
+        <ul>
+            <li><strong>Fetch Dependencies:</strong> <code>mix deps.get</code></li>
+            <li><strong>Compile Project:</strong> <code>mix compile</code></li>
+            <li><strong>Run Entire Test Suite:</strong> <code>mix test</code></li>
+            <li><strong>Run Specific Test File:</strong> <code>mix test test/pdf_ex/cos/lexer_test.exs</code></li>
+            <li><strong>Run Tests with Details:</strong> <code>mix test --trace</code></li>
+            <li><strong>Linter / Formatter Check:</strong> <code>mix format --check-equivalent</code></li>
+            <li><strong>Auto-format Code:</strong> <code>mix format</code></li>
+            <li><strong>Dialyzer (Static Analysis):</strong> <code>mix dialyzer</code></li>
+        </ul>
+
+        <h3>Core Architectural Philosophy</h3>
+        <ol>
+            <li><strong>Zero-Copy Parser.</strong> Leverage the BEAM's <code>binary_part/3</code> virtual slicing to perform O(1) random-access seek operations without copying underlying byte arrays.</li>
+            <li><strong>The Refc Binary Trap Guard.</strong> When extracting small sub-binaries from large PDF payloads, explicitly call <code>:binary.copy/1</code> before storing them in long-lived state structs. This prevents the entire PDF file binary from being pinned in memory by the BEAM GC.</li>
+            <li><strong>Tail-First Bootstrap.</strong> Parse backward from the document tail to locate the <code>startxref</code> pointer, then seek directly to byte offsets using constant-time offset leaps.</li>
+        </ol>
+
+        <h3>Idiomatic Coding Standards</h3>
+        <ul>
+            <li><strong>Error Handling:</strong> Never raise exceptions. Always return <code>{:ok, result}</code> or <code>{:error, %PdfEx.Error{}}</code>.</li>
+            <li><strong>Binary Matching:</strong> Prefer declarative binary pattern matching over iterative parsing loops where possible.</li>
+            <li><strong>Typespecs:</strong> Every public-facing API function must have a complete <code>@spec</code> declaration.</li>
+            <li><strong>Struct Immutability:</strong> Maintain strict struct enforcement; never manipulate state maps dynamically.</li>
+            <li><strong>Avoid Process State Bottlenecks:</strong> The parser is a pure CPU-bound functional pipeline — keep parsing logic out of stateful <code>GenServer</code>s.</li>
+        </ul>
+    </div>
+
+    <!-- ═══════════════════════════════ §2: BINARY MEMORY ═══════════════════════════════ -->
+    <div class="section">
+        <h2><span class="num">2</span>BEAM Binary Optimization &amp; Memory Architecture</h2>
+        <p>Parsing a multi-megabyte PDF file entirely in Elixir can trigger severe memory consumption if not designed around the inner workings of Erlang's <strong>Refc Binaries</strong> (binaries larger than 64 bytes).</p>
+
+        <h3>The Sub-Binary GC Leak</h3>
+        <p>In the BEAM, if you extract a small chunk of text (e.g., <code>&lt;&lt;"/Title"&gt;&gt;</code>, only 6 bytes) from a 50 MB Refc binary using <code>binary_part/3</code>, the resulting sub-binary remains a <em>pointer</em> into the original 50 MB heap allocation. As long as that 6-byte sub-binary is referenced inside your parsed <code>%PdfEx.Document{}</code> struct, <strong>the entire 50 MB PDF cannot be garbage collected.</strong></p>
+
+        <div class="diagram">[ 50 MB PDF Refc Binary — Heap Allocation ]
+  ^
+  |── (pointer) ── %PdfEx.COS.Name{name: "Title"}   ← keeps 50 MB pinned!</div>
+
+        <h3>The Solution: Explicit Copying</h3>
+        <p>Any byte slice saved into a long-lived struct must be copied out of the virtual heap space before storage.</p>
+<pre><code>defmodule PdfEx.Binary do
+  @spec safe_copy(binary()) :: binary()
+  def safe_copy(bin) when is_binary(bin) do
+    :binary.copy(bin)
+  end
+end</code></pre>
+
+        <h3>O(1) Seek Operations</h3>
+        <p>Instead of passing modified binaries downstream, parser functions accept the original, immutable <code>pdf_binary</code> and a target integer offset. Erlang's <code>:erlang.binary_part/3</code> BIF executes as a low-level, zero-copy pointer adjustment.</p>
+<pre><code># O(1) seek — no bytes are copied
+def seek(pdf_binary, offset, length) do
+  binary_part(pdf_binary, offset, length)
+end</code></pre>
+    </div>
+
+    <!-- ═══════════════════════════════ §3: CORE MODULES ═══════════════════════════════ -->
+    <div class="section">
+        <h2><span class="num">3</span>Comprehensive Core Module Specification</h2>
+
+        <div class="diagram">                          [ PDF Binary Input ]
+                                   │
+                                   ▼
+                         PdfEx.XRef.Bootstrap
+                                   │  (Locates master startxref offset)
+                                   ▼
+                          PdfEx.XRef.Walker
+                                   │  (Hops backward through /Prev)
+                                   ▼
+                          PdfEx.XRef.Table / Stream
+                                   │  (Compiles Object ID → Byte Offset Map)
+                                   ▼
+                            PdfEx.Resolver
+                                   │  (Lazily pulls objects on demand)
+              ┌────────────────────┴──────────────────────┐
+              ▼                                           ▼
+       PdfEx.COS.Parser                         PdfEx.ObjectStream
+  (Decodes dictionaries, arrays,           (Decompresses &amp; unpacks
+   strings, names, references)              nested indirect objects)</div>
+
+        <h3>Master Document State Engine</h3>
+<pre><code>defmodule PdfEx.Document do
+  @type object_id()   :: pos_integer()
+  @type generation()  :: non_neg_integer()
+  @type ref_key()     :: {object_id(), generation()}
+  @type offset_entry() ::
+          {:resolved,   byte_offset    :: non_neg_integer()}
+        | {:compressed, stream_obj_id  :: object_id(), index :: non_neg_integer()}
+        | {:free}
+
+  @type t :: %__MODULE__{
+          source:       binary(),
+          xref_map:     %{ref_key() => offset_entry()},
+          trailer:      map(),
+          catalog:      map(),
+          object_cache: %{ref_key() => any()}
+        }
+
+  defstruct [:source, :xref_map, :trailer, :catalog, :object_cache]
+end</code></pre>
+
+        <h3>COS Grammar Types</h3>
+        <ul>
+            <li><strong>Boolean:</strong> <code>true | false</code></li>
+            <li><strong>Numeric:</strong> <code>integer() | float()</code></li>
+            <li><strong>Null:</strong> <code>:null</code></li>
+            <li><strong>String (Literal):</strong> <code>binary()</code> (UTF-8 or raw bytes)</li>
+            <li><strong>String (Hex):</strong> <code>binary()</code> (parsed into raw bytes)</li>
+            <li><strong>Name:</strong> <code>%PdfEx.COS.Name{value: atom() | binary()}</code></li>
+            <li><strong>Array:</strong> <code>list(any())</code></li>
+            <li><strong>Dictionary:</strong> <code>%{required(atom()) =&gt; any()}</code></li>
+            <li><strong>Indirect Reference:</strong> <code>%PdfEx.COS.Reference{id: pos_integer(), gen: non_neg_integer()}</code></li>
+            <li><strong>Stream:</strong> <code>%PdfEx.COS.Stream{dictionary: map(), raw_bytes: binary()}</code></li>
+        </ul>
+    </div>
+
+    <!-- ═══════════════════════════════ §4: TOKENIZER ═══════════════════════════════ -->
+    <div class="section">
+        <h2><span class="num">4</span>Tokenizer &amp; Grammar Parser Implementation</h2>
+        <p>A production-grade, zero-copy lexical scanner for COS primitives operating directly on native binary segments via declarative pattern matching.</p>
+
+<pre><code>defmodule PdfEx.COS.Lexer do
+  @moduledoc """
+  Tokenizer for COS (Carousel Object System) primitives using pattern matching.
+  """
+
+  @type token ::
+          {:name, binary()}
+        | {:literal_string, binary()}
+        | {:hex_string, binary()}
+        | {:number, number()}
+        | {:boolean, boolean()}
+        | :null
+        | :dict_open | :dict_close
+        | :array_open | :array_close
+        | :obj_open | :obj_close
+        | {:keyword, atom()}
+
+  @whitespace [?\s, ?\t, ?\r, ?\n, ?\0, ?\f]
+  @delimiters [?(, ?), ?&lt;, ?&gt;, ?[, ?], ?{, ?}, ?/, ?%]
+
+  @spec tokenize_next(binary(), non_neg_integer()) ::
+          {:ok, token(), non_neg_integer()} | {:error, atom()} | :eof
+  def tokenize_next(bin, offset) when offset >= byte_size(bin), do: :eof
+
+  def tokenize_next(bin, offset) do
+    case binary_part(bin, offset, 1) do
+      &lt;&lt;char&gt;&gt; when char in @whitespace -&gt;
+        tokenize_next(bin, offset + 1)
+
+      &lt;&lt;"%"&gt;&gt; -&gt;
+        skip_comment(bin, offset + 1)
+
+      &lt;&lt;"&lt;"&gt;&gt; -&gt;
+        case binary_part(bin, offset + 1, 1) do
+          &lt;&lt;"&lt;"&gt;&gt; -&gt; {:ok, :dict_open, offset + 2}
+          _       -&gt; parse_hex_string(bin, offset + 1, &lt;&lt;&gt;&gt;)
+        end
+
+      &lt;&lt;">>"&gt;&gt; -&gt; {:ok, :dict_close, offset + 2}
+      &lt;&lt;"["&gt;&gt;  -&gt; {:ok, :array_open, offset + 1}
+      &lt;&lt;"]"&gt;&gt;  -&gt; {:ok, :array_close, offset + 1}
+      &lt;&lt;"/"&gt;&gt;  -&gt; parse_name(bin, offset + 1, &lt;&lt;&gt;&gt;)
+      &lt;&lt;"("&gt;&gt;  -&gt; parse_literal_string(bin, offset + 1, 1, &lt;&lt;&gt;&gt;)
+      _char    -&gt; parse_word_or_number(bin, offset, &lt;&lt;&gt;&gt;)
+    end
+  end
+
+  defp skip_comment(bin, offset) do
+    case binary_part(bin, offset, 1) do
+      &lt;&lt;?\r&gt;&gt; -&gt; tokenize_next(bin, offset + 1)
+      &lt;&lt;?\n&gt;&gt; -&gt; tokenize_next(bin, offset + 1)
+      _       -&gt; skip_comment(bin, offset + 1)
+    end
+  end
+
+  defp parse_name(bin, offset, acc) do
+    &lt;&lt;char::integer-size(8)&gt;&gt; = binary_part(bin, offset, 1)
+    if char in @whitespace or char in @delimiters do
+      {:ok, {:name, :binary.copy(acc)}, offset}
+    else
+      parse_name(bin, offset + 1, &lt;&lt;acc::binary, char&gt;&gt;)
+    end
+  end
+
+  defp parse_hex_string(bin, offset, acc) do
+    case binary_part(bin, offset, 1) do
+      &lt;&lt;">>"&gt;&gt; -&gt;
+        {:ok, {:hex_string, decode_hex(acc)}, offset + 1}
+      char -&gt;
+        parse_hex_string(bin, offset + 1, &lt;&lt;acc::binary, char::binary&gt;&gt;)
+    end
+  end
+
+  defp decode_hex(hex) do
+    normalized = if rem(byte_size(hex), 2) != 0, do: &lt;&lt;hex::binary, "0"&gt;&gt;, else: hex
+    Base.decode16!(normalized, case: :mixed)
+  end
+
+  # Handles balanced nested parentheses: (Some (nested) string)
+  defp parse_literal_string(_bin, _offset, 0, acc),
+    do: {:ok, {:literal_string, :binary.copy(acc)}}
+
+  defp parse_literal_string(bin, offset, depth, acc) do
+    case binary_part(bin, offset, 1) do
+      &lt;&lt;"\\"&gt;&gt; -&gt;
+        &lt;&lt;escaped::binary-size(1)&gt;&gt; = binary_part(bin, offset + 1, 1)
+        decoded = decode_escaped(escaped)
+        parse_literal_string(bin, offset + 2, depth, &lt;&lt;acc::binary, decoded::binary&gt;&gt;)
+      &lt;&lt;"("&gt;&gt; -&gt;
+        parse_literal_string(bin, offset + 1, depth + 1, &lt;&lt;acc::binary, "("&gt;&gt;)
+      &lt;&lt;")"&gt;&gt; -&gt;
+        parse_literal_string(bin, offset + 1, depth - 1, &lt;&lt;acc::binary, ")"&gt;&gt;)
+      char -&gt;
+        parse_literal_string(bin, offset + 1, depth, &lt;&lt;acc::binary, char::binary&gt;&gt;)
+    end
+  end
+
+  defp decode_escaped("n"), do: &lt;&lt;?\n&gt;&gt;
+  defp decode_escaped("r"), do: &lt;&lt;?\r&gt;&gt;
+  defp decode_escaped("t"), do: &lt;&lt;?\t&gt;&gt;
+  defp decode_escaped("b"), do: &lt;&lt;?\b&gt;&gt;
+  defp decode_escaped("f"), do: &lt;&lt;?\f&gt;&gt;
+  defp decode_escaped(char), do: char
+
+  defp parse_word_or_number(bin, offset, acc) do
+    &lt;&lt;char::utf8&gt;&gt; = binary_part(bin, offset, 1)
+    if char in @whitespace or char in @delimiters do
+      categorize_word(acc, offset)
+    else
+      parse_word_or_number(bin, offset + 1, &lt;&lt;acc::binary, char&gt;&gt;)
+    end
+  end
+
+  defp categorize_word("true",    offset), do: {:ok, {:boolean, true}, offset}
+  defp categorize_word("false",   offset), do: {:ok, {:boolean, false}, offset}
+  defp categorize_word("null",    offset), do: {:ok, :null, offset}
+  defp categorize_word("obj",     offset), do: {:ok, {:keyword, :obj}, offset}
+  defp categorize_word("endobj",  offset), do: {:ok, {:keyword, :endobj}, offset}
+  defp categorize_word("stream",  offset), do: {:ok, {:keyword, :stream}, offset}
+  defp categorize_word(word, offset) do
+    case Float.parse(word) do
+      {float, ""} -&gt; {:ok, {:number, float}, offset}
+      _ -&gt;
+        case Integer.parse(word) do
+          {int, ""} -&gt; {:ok, {:number, int}, offset}
+          _         -&gt; {:ok, {:keyword, String.to_atom(word)}, offset}
+        end
+    end
+  end
+end</code></pre>
+    </div>
+
+    <!-- ═══════════════════════════════ §5: OBJECT STREAMS ═══════════════════════════════ -->
+    <div class="section">
+        <h2><span class="num">5</span>Unpacking Compressed Object Streams (/ObjStm)</h2>
+        <p>In modern PDF 1.5+ documents, metadata objects are grouped into an <strong>Object Stream</strong> to maximize compression ratios. To unpack them we decompress via Flate, parse the header index, and slice out individual objects.</p>
+
+        <div class="diagram">[ ObjStm Raw Bytes — After Decompression ]
+├─────────────────────────────────────────┤
+│  Header: [ObjID₁] [Offset₁] [ObjID₂]…  │  ← relative byte pointers
+├─────────────────────────────────────────┤
+│  Object 1 data…                         │
+│  Object 2 data…                         │
+└─────────────────────────────────────────┘</div>
+
+        <h3>Unpacking Steps</h3>
+        <ol>
+            <li>Read <code>/N</code> (number of objects) and <code>/First</code> (byte offset of first object) from the stream dictionary.</li>
+            <li>Decompress stream payload using <code>:zlib.uncompress/1</code>.</li>
+            <li>Parse <code>/N</code> integer pairs of <code>[ObjectNumber, RelativeOffset]</code>.</li>
+            <li>Seek to <code>First + RelativeOffset</code> and pass to <code>PdfEx.COS.Parser</code>.</li>
+        </ol>
+
+<pre><code>defmodule PdfEx.ObjectStream do
+  alias PdfEx.COS.Lexer
+
+  @spec unpack_object(binary(), non_neg_integer(), map()) :: {:ok, any()} | {:error, any()}
+  def unpack_object(decompressed_stream, target_index, stream_dict) do
+    n     = Map.get(stream_dict, :N)
+    first = Map.get(stream_dict, :First)
+
+    with {:ok, index_map} &lt;- parse_index(decompressed_stream, 0, n, %{}) do
+      case Map.get(index_map, target_index) do
+        nil              -&gt; {:error, :object_index_out_of_bounds}
+        relative_offset  -&gt; parse_cos_at_offset(decompressed_stream, first + relative_offset)
+      end
+    end
+  end
+
+  defp parse_index(_bin, _offset, 0, acc), do: {:ok, acc}
+  defp parse_index(bin, offset, remaining, acc) do
+    with {:ok, {:number, obj_id},    next}  &lt;- Lexer.tokenize_next(bin, offset),
+         {:ok, {:number, rel_offset}, next2} &lt;- Lexer.tokenize_next(bin, next) do
+      parse_index(bin, next2, remaining - 1, Map.put(acc, obj_id, rel_offset))
+    else
+      _ -&gt; {:error, :malformed_object_stream_header}
+    end
+  end
+
+  defp parse_cos_at_offset(bin, offset), do: PdfEx.COS.Parser.parse(bin, offset)
+end</code></pre>
+    </div>
+
+    <!-- ═══════════════════════════════ §6: PNG PREDICTORS ═══════════════════════════════ -->
+    <div class="section">
+        <h2><span class="num">6</span>PNG / TIFF Predictor Decoding Algorithms</h2>
+        <p>PDF FlateDecode streams often apply PNG Predictor Filters after the raw deflate pass. When <code>/DecodeParms</code> contains <code>/Predictor ≥ 10</code>, every decompressed row begins with a 1-byte filter-type prefix and must be spatially reconstructed.</p>
+
+        <div class="diagram">Prior Row (reconstructed): [ A ] [ B ] [ C ]
+                                    │
+                                    ▼ (predictor formula applied)
+Current Row (encoded):    [ + ] [ + ] [ + ]  →  Reconstructed Current Row</div>
+
+        <h3>Five PNG Filter Types</h3>
+        <ul>
+            <li><strong>0 — None:</strong> Row is passed through unchanged.</li>
+            <li><strong>1 — Sub:</strong> <code>Recon = Encoded + Left</code></li>
+            <li><strong>2 — Up:</strong> <code>Recon = Encoded + Above</code></li>
+            <li><strong>3 — Average:</strong> <code>Recon = Encoded + floor((Left + Above) / 2)</code></li>
+            <li><strong>4 — Paeth:</strong> Recon via the non-linear Paeth spatial predictor.</li>
+        </ul>
+
+<pre><code>defmodule PdfEx.Filter.Predictor do
+  use Bitwise
+
+  @spec decode(binary(), integer(), integer(), integer()) :: binary()
+  def decode(raw_data, predictor, columns, colors) when predictor >= 10 do
+    bpp            = max(1, colors)
+    row_bytes      = columns * bpp
+    total_stride   = row_bytes + 1
+    empty_prior    = &lt;&lt;0::size(row_bytes)-unit(8)&gt;&gt;
+
+    reconstruct_rows(raw_data, total_stride, bpp, &lt;&lt;&gt;&gt;, empty_prior)
+  end
+
+  def decode(raw_data, _predictor, _columns, _colors), do: raw_data
+
+  defp reconstruct_rows(&lt;&lt;&gt;&gt;, _stride, _bpp, acc, _prior), do: acc
+  defp reconstruct_rows(bin, stride, bpp, acc, prior) when byte_size(bin) >= stride do
+    &lt;&lt;filter_type::integer-size(8), row_payload::binary-size(stride - 1), rest::binary&gt;&gt; = bin
+    reconstructed = decode_row(filter_type, row_payload, prior, bpp)
+    reconstruct_rows(rest, stride, bpp, &lt;&lt;acc::binary, reconstructed::binary&gt;&gt;, reconstructed)
+  end
+
+  defp decode_row(0, raw, _prior, _bpp), do: raw
+
+  defp decode_row(1, raw, _prior, bpp) do
+    Enum.reduce(0..byte_size(raw) - 1, &lt;&lt;&gt;&gt;, fn i, acc -&gt;
+      x    = :binary.at(raw, i)
+      left = if i >= bpp, do: :binary.at(acc, byte_size(acc) - bpp), else: 0
+      &lt;&lt;acc::binary, bx(x, left)&gt;&gt;
+    end)
+  end
+
+  defp decode_row(2, raw, prior, _bpp) do
+    :binary.list_to_bin(
+      Enum.zip(:binary.bin_to_list(raw), :binary.bin_to_list(prior))
+      |&gt; Enum.map(fn {r, p} -&gt; bx(r, p) end)
+    )
+  end
+
+  defp decode_row(3, raw, prior, bpp) do
+    Enum.reduce(0..byte_size(raw) - 1, &lt;&lt;&gt;&gt;, fn i, acc -&gt;
+      x     = :binary.at(raw, i)
+      left  = if i >= bpp, do: :binary.at(acc, byte_size(acc) - bpp), else: 0
+      above = :binary.at(prior, i)
+      &lt;&lt;acc::binary, bx(x, div(left + above, 2))&gt;&gt;
+    end)
+  end
+
+  defp decode_row(4, raw, prior, bpp) do
+    Enum.reduce(0..byte_size(raw) - 1, &lt;&lt;&gt;&gt;, fn i, acc -&gt;
+      x          = :binary.at(raw, i)
+      left       = if i >= bpp, do: :binary.at(acc, byte_size(acc) - bpp), else: 0
+      above      = :binary.at(prior, i)
+      above_left = if i >= bpp, do: :binary.at(prior, i - bpp), else: 0
+      &lt;&lt;acc::binary, bx(x, paeth(left, above, above_left))&gt;&gt;
+    end)
+  end
+
+  defp paeth(a, b, c) do
+    p  = a + b - c
+    pa = abs(p - a)
+    pb = abs(p - b)
+    pc = abs(p - c)
+    cond do
+      pa &lt;= pb and pa &lt;= pc -&gt; a
+      pb &lt;= pc               -&gt; b
+      true                   -&gt; c
+    end
+  end
+
+  @compile {:inline, [bx: 2]}
+  defp bx(a, b), do: band(a + b, 0xFF)
+end</code></pre>
+    </div>
+
+    <!-- ═══════════════════════════════ §7: TESTING ═══════════════════════════════ -->
+    <div class="section">
+        <h2><span class="num">7</span>Test-Double &amp; Mock Architecture</h2>
+        <p>Rather than relying on brittle static PDF fixtures, we implement a lightweight programmatic <strong>PDF Builder</strong> inside the test environment. It generates byte-perfect minimal PDFs on-the-fly, constructing a valid cross-reference table and computing accurate byte offsets at runtime.</p>
+
+<pre><code>defmodule PdfEx.Support.PdfBuilder do
+  defstruct [:version, :objects, :next_id]
+
+  def new(version \\ "1.4") do
+    %__MODULE__{version: version, objects: %{}, next_id: 1}
+  end
+
+  def add_object(builder, content_string) do
+    id             = builder.next_id
+    updated_objects = Map.put(builder.objects, id, content_string)
+    {%{builder | objects: updated_objects, next_id: id + 1}, id}
+  end
+
+  def build(builder) do
+    header = "%PDF-#{builder.version}\n%\xFF\xFF\xFF\xFF\n"
+
+    {compiled_objects, offsets} =
+      Enum.reduce(builder.objects, {&lt;&lt;&gt;&gt;, %{}}, fn {id, data}, {bin, offset_map} -&gt;
+        current_offset = byte_size(header) + byte_size(bin)
+        obj_str        = "#{id} 0 obj\n#{data}\nendobj\n"
+        {bin &lt;&gt; obj_str, Map.put(offset_map, id, current_offset)}
+      end)
+
+    xref_offset = byte_size(header) + byte_size(compiled_objects)
+    n           = Map.size(builder.objects) + 1
+    xref_header = "xref\n0 #{n}\n0000000000 65535 f \n"
+
+    xref_entries =
+      offsets
+      |&gt; Enum.sort()
+      |&gt; Enum.map_join("", fn {_id, offset} -&gt;
+        "#{String.pad_leading("#{offset}", 10, "0")} 00000 n \n"
+      end)
+
+    trailer = """
+    trailer
+    &lt;&lt;
+      /Size #{n}
+      /Root 1 0 R
+    &gt;&gt;
+    startxref
+    #{xref_offset}
+    %%EOF
+    """
+
+    header &lt;&gt; compiled_objects &lt;&gt; xref_header &lt;&gt; xref_entries &lt;&gt; trailer
+  end
+end</code></pre>
+
+        <h3>Example Integration Test</h3>
+<pre><code>defmodule PdfEx.ParserTest do
+  use ExUnit.Case, async: true
+  alias PdfEx.Support.PdfBuilder
+
+  test "resolves objects inside a dynamically generated PDF" do
+    {builder, _} =
+      PdfBuilder.new()
+      |&gt; PdfBuilder.add_object("&lt;&lt; /Type /Catalog /Pages 2 0 R &gt;&gt;")
+
+    {builder, _} =
+      PdfBuilder.add_object(builder, "&lt;&lt; /Type /Pages /Count 1 /Kids [3 0 R] &gt;&gt;")
+
+    {builder, _} =
+      PdfBuilder.add_object(builder, "&lt;&lt; /Type /Page /Resources &lt;&lt; &gt;&gt; &gt;&gt;")
+
+    pdf_bytes = PdfBuilder.build(builder)
+
+    assert {:ok, doc}     = PdfEx.open(pdf_bytes)
+    assert doc.trailer[:Size] == 4
+
+    assert {:ok, catalog} = PdfEx.Resolver.resolve(doc, {1, 0})
+    assert catalog[:Type]  == :Catalog
+    assert catalog[:Pages] == %PdfEx.COS.Reference{id: 2, gen: 0}
+  end
+end</code></pre>
+    </div>
+
+    <!-- ═══════════════════════════════ §8: ROADMAP ═══════════════════════════════ -->
+    <div class="section">
+        <h2><span class="num">8</span>Staged 5-Phase Implementation Roadmap</h2>
+
+        <div class="phases">
+            <div class="phase">
+                <div class="phase-weeks">Weeks 1–2</div>
+                <div class="phase-title">Phase 1 — Object Parsing &amp; Parser Foundation</div>
+                <p>Build the base AST, <code>PdfEx.COS.Lexer</code>, literal / hex string parsers, balanced-parenthesis handler, and the <code>PdfEx.Support.PdfBuilder</code> test scaffolding. Establish <code>PdfEx.Error</code> types.</p>
+            </div>
+            <div class="phase">
+                <div class="phase-weeks">Weeks 3–4</div>
+                <div class="phase-title">Phase 2 — Physical Structure &amp; Traversal</div>
+                <p>Implement <code>PdfEx.XRef.Bootstrap</code> (scan the last 1024 bytes for <code>startxref</code>), <code>PdfEx.XRef.Walker</code> (trace <code>/Prev</code> chains to merge edit histories), and memoised object-cache lookups inside <code>%PdfEx.Document{}</code>.</p>
+            </div>
+            <div class="phase">
+                <div class="phase-weeks">Weeks 5–6</div>
+                <div class="phase-title">Phase 3 — Object Streams &amp; Decompressions</div>
+                <p>Write <code>PdfEx.Filter.FlateDecode</code> around <code>:zlib</code>, code PNG predictor filters 10–15, and build <code>PdfEx.ObjectStream</code> for decapsulating PDF 1.5+ compressed indirect objects.</p>
+            </div>
+            <div class="phase">
+                <div class="phase-weeks">Weeks 7–9</div>
+                <div class="phase-title">Phase 4 — Content Streams &amp; Text Extraction</div>
+                <p>Traverse the root <code>/Pages</code> tree, parse content-stream operators (<code>Tj</code>, <code>TJ</code>, <code>Td</code>, <code>T*</code>), implement <code>PdfEx.Font.CMap</code> to translate raw glyph IDs to UTF-8 strings, and handle inherited page properties (<code>/MediaBox</code>, <code>/Rotate</code>).</p>
+            </div>
+            <div class="phase">
+                <div class="phase-weeks">Weeks 10–12</div>
+                <div class="phase-title">Phase 5 — Optimization, Security &amp; Release</div>
+                <p>Profile memory with <code>:binary.copy/1</code> guards, add recursion-depth limits to block circular-reference DoS attacks, complete <code>@spec</code> / Dialyzer coverage, write HexDocs, and publish under Apache-2.0 to hex.pm.</p>
+            </div>
+        </div>
+    </div>
+
+</div><!-- /.doc -->
+
+</body>
+</html>
