@@ -85,7 +85,8 @@ defmodule PdfEx.Model.Document do
           xref_style: :classic | :stream,            # style preservation (fix D)
           trailer: map(),
           pages: %{pos_integer() => PdfEx.Model.Page.t()},
-          dirty_objects: %{ref_key() => any()},
+          # {:update, value} = modified/new object; :free = deleted (emits a type-0/`f` xref entry) — fix I
+          dirty_objects: %{ref_key() => {:update, any()} | :free},
           uid_index: %{binary() => {:glyph, ref_key(), integer(), integer()}}
         }
   defstruct [:source, :revision_xref_offset, :xref_map, :xref_style,
@@ -135,7 +136,7 @@ Edits patch the target operator span in place; the stream is never regenerated.
 [ cm … ] → [ BT /F1 12 Tf ] → [ (Elixir) Tj ] → [ ET ] → [ m 10 10 l S ]
 ```
 
-- **Escaping:** injected text is escaped per ISO 32000-1 (`\`→`\\`, `(`→`\(`, `)`→`\)`) at both patch site and serializer.
+- **Escaping:** injected text is escaped per ISO 32000-1 (`\`→`\\`, `(`→`\(`, `)`→`\)`) at both patch site and serializer — via a **single shared** `PdfEx.COS.PdfString.escape/1`, not duplicated in each module.
 - **Width compensation:** when text length changes, recompute the run's advance width from the font's `/Widths` + `/FirstChar`, and shift subsequent inline positioning so the line doesn't drift.
 
 ### 4.1 Encoding scope boundary (fix E)
@@ -192,10 +193,12 @@ Read/write separation. Functional core stays pure; the GenServer is the only sta
 ```
 
 - **One GenServer per document** via `Registry`, under a `DynamicSupervisor`, `restart: :transient`, deliberate restart intensity. Legitimate write coordination, not a hot-read bottleneck.
-- **Reads bypass the server** — pure projections on the caller's process, reading the snapshot from shared ETS or slicing the source binary directly. Large refc binaries are shared by reference, not copied across processes.
+- **The snapshot cache is owned by a dedicated `PdfEx.CacheOwner`, not the session (fix J).** A `:permanent` supervised process creates the cache table (`:public, read_concurrency: true`) so a session crash does **not** take the snapshot down with it — the restarted session reads its snapshot back and replays nothing. Per-document tables (keyed by doc id) avoid cross-session contention and a single point of failure; the session only owns its `OpLog`/`dirty_set`. (Alternatively, set `:ets` `heir` to the owner.)
+- **Reads bypass the server** — pure projections on the caller's process, reading the snapshot from the owner-held ETS or slicing the source binary directly. Large refc binaries are shared by reference, not copied across processes. Reads are eventually-consistent against in-flight writes (atomic per-key insert ⇒ no torn reads); the editing client gets read-your-writes by routing through the server.
 - **Writes are server-authoritative and sequential** — the single process gives total order: consistent, though **not** intention-preserving across truly concurrent edits. This is the explicit v1; OT transforms are Tier 3.
 - **Operations are plain structs** (`%Op.MoveGlyph{}`, `%Op.UpdateText{}`, `%Op.DeleteGlyph{}`). **No Jason dependency** — wire encoding is the consumer's job.
-- **Durability note:** `op_history` lives in GenServer state and is lost on crash (restart re-seeds from the ETS snapshot). Undo history is not guaranteed across a crash. A load step must seed `:pdf_ex_document_cache` before any read.
+- **Observability:** the write path wraps `apply_op` in `:telemetry.span([:pdf_ex, :session, :apply], …)` so consumers get latency/error signals without instrumenting internals (rubric §9).
+- **Durability note:** `op_history` lives in GenServer state and is lost on crash; the restarted session recovers the document from the owner-held snapshot but **undo history is not guaranteed across a crash**. A load step seeds the cache before any read.
 
 ```elixir
 defmodule PdfEx.DocumentSessionServer do
@@ -237,8 +240,8 @@ def serialize(%Document{dirty_objects: d} = doc, _opts) when map_size(d) == 0, d
 Dispatch by struct type — the trailer can't be emitted without Reference and List clauses (`/Root` is a reference, `/ID` is an array):
 
 ```elixir
-def serialize_val(%Name{value: v}),          do: "/" <> v
-def serialize_val(%LiteralString{value: v}),  do: "(" <> escape_string(v) <> ")"
+def serialize_val(%Name{value: v}),          do: "/" <> to_string(v)   # value may be atom or binary
+def serialize_val(%LiteralString{value: v}),  do: "(" <> PdfString.escape(v) <> ")"
 def serialize_val(%HexString{value: v}),      do: "<" <> v <> ">"
 def serialize_val(%Reference{id: id, gen: g}), do: "#{id} #{g} R"
 def serialize_val(%Stream{dictionary: d, raw_bytes: r}),
@@ -276,9 +279,17 @@ Classic source → append classic `xref` + `trailer`. Xref-stream source (PDF 1.
 - **`/Size`** — classic branch: `max(original_size, highest_new_id + 1)`. **Xref-stream branch (fix H):** the xref stream object itself takes id `new_size` and becomes the highest object, so its dict's `/Size` must be **`new_size + 1`**, not `new_size`. The classic branch adds no object and stays `new_size`.
 - **`/Root`** = catalog reference, carried forward.
 
-### 7.6 Builders
+### 7.6 Free (deleted) objects (fix I)
 
-`PdfEx.XRef.Builder.build_classic_table/1` implements the contiguity chunking. `PdfEx.XRef.StreamBuilder.build_xref_stream/3` packs `<<type::8, offset::32, gen::16>>` entries (`/W [1 4 2]`), zlib-compresses, and emits `/Type /XRef`, `/Index`, `/W`, `/Length`, `/Filter`, `/Size (= new_size + 1)`, `/Prev`, `/Root`. **Limit:** the 4-byte offset field caps supported files at 4 GB (documented).
+A `dirty_objects` value of `:free` represents a deleted object (e.g. an orphaned page after deletion). Both builders emit a **type-0 free entry** for it, with the generation bumped by 1 so the slot can be safely reused later:
+- classic: `0000000000 NNNNN f ` (next-free pointer `0`, bumped gen),
+- xref stream: `<<0::8, 0::32, (gen + 1)::16>>`.
+
+This keeps deletion lossless under the same incremental-append path — no object bytes are rewritten; the freed object simply becomes unreachable via the newest xref.
+
+### 7.7 Builders
+
+`PdfEx.XRef.Builder.build_classic_table/1` implements the contiguity chunking (and type-0 entries for frees). `PdfEx.XRef.StreamBuilder.build_xref_stream/3` packs `<<type::8, offset::32, gen::16>>` entries (`/W [1 4 2]`), zlib-compresses, and emits `/Type /XRef`, `/Index`, `/W`, `/Length`, `/Filter`, `/Size (= new_size + 1)`, `/Prev`, `/Root`. `PdfEx.Serializer.serialize/2` wraps the whole emit in `:telemetry.span([:pdf_ex, :serialize], …)` (rubric §9). **Limit:** the 4-byte offset field caps supported files at 4 GB (documented).
 
 ---
 
@@ -287,8 +298,8 @@ Classic source → append classic `xref` + `trailer`. Xref-stream source (PDF 1.
 ### Tier 1 — Core AST Engine & Incremental Surgery
 - Lazy COS AST with `{:verbatim, offset, length}` passthrough.
 - Parse-time stable UIDs + `uid_index`; `revision_xref_offset` + `xref_style` capture at parse.
-- Incremental serializer with fixes A, B, C, D, F, H.
-- Structural ops: page insert / delete / reorder (mutate `/Pages` `/Kids`, mark dirty).
+- Incremental serializer with fixes A, B, C, D, F, H, I.
+- Structural ops: page insert / delete / reorder (mutate `/Pages` `/Kids`, mark dirty; deletion uses the `:free` path — fix I).
 - Glyph position/move + visual HTML round-trip with `data-uid`.
 
 ### Tier 2 — Text Editing & Collaboration
@@ -309,6 +320,7 @@ Classic source → append classic `xref` + `trailer`. Xref-stream source (PDF 1.
 ```
 PdfEx.Model.{Document, Page, Glyph}   — IDM structs; binary font refs; opaque UIDs
 PdfEx.COS.{Name, LiteralString, HexString, Reference, Stream}  — typed COS wrappers
+PdfEx.COS.PdfString                   — single home for ISO-32000 string escaping (DRY)
 PdfEx.COS.Serializer                  — strict COS-typed serialization (fix B)
 PdfEx.Lazy                            — COS AST; verbatim byte-span leaves
 PdfEx.OpLog                           — append-only %Op{} stream; undo/replay
@@ -318,7 +330,7 @@ PdfEx.Font.Surgery                    — TrueType/CFF subset + glyph injection 
 PdfEx.Convert                         — IDM ↔ HTML, visual + semantic, data-uid
 PdfEx.Serializer                      — incremental-first (default); full (opt-in)
 PdfEx.XRef.{Builder, StreamBuilder}   — classic table + xref-stream emitters
-PdfEx.{DocumentSessionServer, SessionRegistry}  — OTP shell
+PdfEx.{DocumentSessionServer, SessionRegistry, CacheOwner}  — OTP shell (CacheOwner owns the snapshot ETS — fix J)
 
 # Foundation (Phases 1–3): PdfEx, Document, COS.{Lexer, Parser}, XRef.*, Resolver,
 # ObjectStream, Filter.{FlateDecode, Predictor}, Font.{CMap, Decoder}, Binary
@@ -329,13 +341,15 @@ PdfEx.{DocumentSessionServer, SessionRegistry}  — OTP shell
 ## 10. Rubric Alignment (Elixir/OTP)
 
 - **§1** core (parse/patch/convert/serialize) is pure; only `DocumentSessionServer` is stateful.
-- **§3** one GenServer per doc for write coordination only; reads bypass; Registry + DynamicSupervisor; deliberate restart intensity.
+- **§3** one GenServer per doc for write coordination only; reads bypass; Registry + DynamicSupervisor; deliberate restart intensity; the snapshot ETS is owned by a dedicated `CacheOwner`, not the session (fix J).
+- **§7** DRY — string escaping lives once in `PdfEx.COS.PdfString`, reused by `ContentEdit` and `COS.Serializer`.
 - **§8** zero deps preserved — no Jason; `:zlib` (OTP) for Flate.
+- **§9** `:telemetry.span` on `serialize/2` and the session write path so consumers observe latency/errors.
 - **§12** font/dict names stay **binaries** — never `String.to_atom` on PDF input; recursion-depth and size guards on the lazy parser (Phase-5 carryover).
 
 ---
 
-## 11. Binding correctness constraints (A–H)
+## 11. Binding correctness constraints (A–J)
 
 - **A** — zero-dirty `serialize` returns `source` verbatim.
 - **B** — COS-typed serialization incl. references, arrays, escaping (trailer blocker).
@@ -345,7 +359,12 @@ PdfEx.{DocumentSessionServer, SessionRegistry}  — OTP shell
 - **F** — multi-subsection xref grouped by contiguous runs.
 - **G** — UIDs opaque; insertions counter-allocated, never positionally recomputed.
 - **H** — xref-stream branch `/Size` = `new_size + 1` (the stream object is the new highest); classic branch stays `new_size`.
+- **I** — `dirty_objects` values are `{:update, value} | :free`; `:free` emits a type-0 xref entry with bumped generation (lossless deletion).
+- **J** — the snapshot ETS is owned by a dedicated `PdfEx.CacheOwner` (or via `:ets` `heir`), never by the session GenServer, so a session crash never destroys the snapshot it recovers from; prefer per-document tables.
 
 ### Non-blocking notes
-- Snapshot-in-ETS, not pure op-log replay; `op_history` lost on crash; load step seeds `:pdf_ex_document_cache`.
+- Snapshot-in-ETS, not pure op-log replay; `op_history` lost on crash; load step seeds the cache.
 - 4-byte xref-stream offset field caps files at 4 GB.
+- An incremental update **de-linearizes** the output (a previously linearized/"fast web view" PDF is no longer linearized after append). Acceptable; full re-linearization is Tier 3.
+- A **hybrid-reference** file (classic trailer + `/XRefStm`) is detected as `:classic` at `startxref`, so appending a classic section is conformant — intentional, not a bug.
+- An edited object that previously lived in an **object stream** (`/ObjStm`) is appended as an uncompressed top-level object; the newest xref shadows the stale compressed copy (newer-wins). Intentional promotion, not duplication.
