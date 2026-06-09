@@ -64,13 +64,8 @@ defmodule PdfEx.Content.Interpreter do
     state = %__MODULE__{}
     state = preload_fonts(state, resources, doc)
 
-    case run_loop(content_bytes, 0, state) do
-      {:ok, final} ->
-        %{fragments: Enum.reverse(final.fragments), glyphs: Enum.reverse(final.glyphs)}
-
-      {:error, _} ->
-        %{fragments: [], glyphs: []}
-    end
+    {:ok, final} = run_loop(content_bytes, 0, state)
+    %{fragments: Enum.reverse(final.fragments), glyphs: Enum.reverse(final.glyphs)}
   end
 
   # ---------------------------------------------------------------------------
