@@ -41,14 +41,23 @@ defmodule PdfEx.Font.CMap do
         hi = String.to_integer(hi_hex, 16)
         start_cp = String.to_integer(start_hex, 16)
 
-        Enum.reduce(lo..hi, inner, fn code, m ->
-          offset = code - lo
-          utf8 = <<start_cp + offset::utf8>>
-          Map.put(m, code, utf8)
-        end)
+        # Skip malformed descending ranges (negative offsets) and bound the
+        # expansion (a hostile <000000> <FFFFFF> range is an allocation bomb).
+        if hi < lo or hi - lo > 0xFFFF do
+          inner
+        else
+          Enum.reduce(lo..hi, inner, fn code, m ->
+            Map.put(m, code, encode_codepoint(start_cp + (code - lo)))
+          end)
+        end
       end)
     end)
   end
+
+  # UTF-16 surrogates (0xD800..0xDFFF) and out-of-range values are not valid
+  # Unicode scalar values — emit the replacement character, never crash.
+  defp encode_codepoint(cp) when cp in 0..0xD7FF or cp in 0xE000..0x10FFFF, do: <<cp::utf8>>
+  defp encode_codepoint(_), do: "�"
 
   defp decode_utf16_hex(hex) do
     bytes = Base.decode16!(String.upcase(hex))

@@ -121,6 +121,7 @@ defmodule PdfEx.Font.Decoder do
       cond do
         Map.has_key?(to_unicode, code) -> to_unicode[code]
         code < 256 -> apply_encoding(code, encoding)
+        code in 0xD800..0xDFFF -> "�"
         true -> <<code::utf8>>
       end
 
