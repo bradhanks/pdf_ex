@@ -11,6 +11,7 @@ defmodule PdfEx.Content.Interpreter do
   alias PdfEx.COS.{Lexer, Reference}
   alias PdfEx.Font.{CMap, Decoder}
   alias PdfEx.Filter.FlateDecode
+  alias PdfEx.Model.Glyph
 
   defmodule TextFragment do
     @moduledoc "A positioned, decoded text run from the content stream."
@@ -34,7 +35,9 @@ defmodule PdfEx.Content.Interpreter do
             leading: 0.0,
             operand_stack: [],
             decoders: %{},
-            fragments: []
+            fragments: [],
+            glyphs: [],
+            show_op_index: 0
 
   @type t :: %__MODULE__{}
 
@@ -46,6 +49,27 @@ defmodule PdfEx.Content.Interpreter do
     case run_loop(content_bytes, 0, state) do
       {:ok, final_state} -> Enum.reverse(final_state.fragments)
       {:error, _} -> []
+    end
+  end
+
+  @doc """
+  Like `interpret/3` but also returns per-glyph records with show-op ordinals.
+  Glyph `id` is nil here — UIDs are assigned by `PdfEx.Glyphs.index/1`.
+  """
+  @spec interpret_with_glyphs(binary(), PdfEx.Document.t(), map()) :: %{
+          fragments: [TextFragment.t()],
+          glyphs: [Glyph.t()]
+        }
+  def interpret_with_glyphs(content_bytes, doc, resources) when is_binary(content_bytes) do
+    state = %__MODULE__{}
+    state = preload_fonts(state, resources, doc)
+
+    case run_loop(content_bytes, 0, state) do
+      {:ok, final} ->
+        %{fragments: Enum.reverse(final.fragments), glyphs: Enum.reverse(final.glyphs)}
+
+      {:error, _} ->
+        %{fragments: [], glyphs: []}
     end
   end
 
@@ -472,21 +496,66 @@ defmodule PdfEx.Content.Interpreter do
     {_a, _b, _c, _d, x, y} = state.tm
     font_size = state.font_size
     char_count = String.length(text)
-    width = char_count * font_size * 0.6
+    char_width = font_size * 0.6
+    width = char_count * char_width
 
     frag = %TextFragment{text: text, x: x, y: y, width: width, font_size: font_size}
+
+    index_offset = glyph_index_offset(state)
+
+    glyphs =
+      text
+      |> String.graphemes()
+      |> Enum.with_index()
+      |> Enum.map(fn {ch, i} ->
+        %Glyph{
+          char: ch,
+          char_code: ch |> String.to_charlist() |> hd(),
+          font_ref: state.t_f,
+          font_size: font_size,
+          x: x + i * char_width,
+          y: y,
+          show_op_index: state.show_op_index,
+          glyph_index: index_offset + i
+        }
+      end)
+
     new_tm = advance_text_matrix(state.tm, width)
-    %{state | tm: new_tm, fragments: [frag | state.fragments], operand_stack: []}
+
+    %{
+      state
+      | tm: new_tm,
+        fragments: [frag | state.fragments],
+        glyphs: Enum.reverse(glyphs) ++ state.glyphs,
+        show_op_index: state.show_op_index + 1,
+        operand_stack: []
+    }
+  end
+
+  # Continue glyph numbering across multiple strings of one TJ op.
+  defp glyph_index_offset(state) do
+    case state.glyphs do
+      [%Glyph{show_op_index: prev_op, glyph_index: prev_idx} | _] ->
+        if prev_op == state.show_op_index, do: prev_idx + 1, else: 0
+
+      _ ->
+        0
+    end
   end
 
   defp render_tj(state, array) do
+    op_index = state.show_op_index
+
     final_state =
       Enum.reduce(array, state, fn
         {:literal_string, bytes}, s ->
-          emit_fragment(s, bytes)
+          # Pin the ordinal: every string in this TJ belongs to the same show op.
+          s2 = emit_fragment(%{s | show_op_index: op_index}, bytes)
+          %{s2 | show_op_index: op_index}
 
         {:hex_string, bytes}, s ->
-          emit_fragment(s, bytes)
+          s2 = emit_fragment(%{s | show_op_index: op_index}, bytes)
+          %{s2 | show_op_index: op_index}
 
         {:number, kern}, s ->
           # Kerning adjustments (negative = move right in text space units / 1000)
@@ -498,7 +567,7 @@ defmodule PdfEx.Content.Interpreter do
           s
       end)
 
-    %{final_state | operand_stack: []}
+    %{final_state | show_op_index: op_index + 1, operand_stack: []}
   end
 
   defp decode_string(bytes, nil, _state), do: bytes
