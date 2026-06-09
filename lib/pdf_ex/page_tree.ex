@@ -111,7 +111,7 @@ defmodule PdfEx.PageTree do
     []
   end
 
-  defp walk_node(doc, node, _ref, inherited, depth) when is_map(node) do
+  defp walk_node(doc, node, ref, inherited, depth) when is_map(node) do
     inherited = update_inherited(node, inherited)
 
     case node[:Type] do
@@ -141,7 +141,7 @@ defmodule PdfEx.PageTree do
         contents = extract_contents(node[:Contents])
 
         page = %Page{
-          id: inherited[:id],
+          id: ref[:id],
           resources: resources,
           mediabox: mediabox,
           rotate: rotate,

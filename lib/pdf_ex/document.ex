@@ -17,7 +17,10 @@ defmodule PdfEx.Document do
           xref_map: %{ref_key() => offset_entry()},
           trailer: map(),
           object_cache: %{ref_key() => any()},
-          dirty_objects: %{ref_key() => dirty_entry()}
+          dirty_objects: %{ref_key() => dirty_entry()},
+          glyphs: %{ref_key() => [PdfEx.Model.Glyph.t()]} | nil,
+          uid_index:
+            %{binary() => {:glyph, ref_key(), non_neg_integer(), non_neg_integer()}} | nil
         }
 
   defstruct source: <<>>,
@@ -26,5 +29,7 @@ defmodule PdfEx.Document do
             xref_map: %{},
             trailer: %{},
             object_cache: %{},
-            dirty_objects: %{}
+            dirty_objects: %{},
+            glyphs: nil,
+            uid_index: nil
 end
