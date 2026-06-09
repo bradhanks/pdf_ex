@@ -72,6 +72,9 @@ defmodule PdfEx.Font.Decoder do
         name, {current, acc} when is_atom(name) ->
           {current + 1, Map.put(acc, current, Atom.to_string(name))}
 
+        %PdfEx.COS.Name{value: name}, {current, acc} ->
+          {current + 1, Map.put(acc, current, name)}
+
         _, state ->
           state
       end)

@@ -10,7 +10,7 @@ defmodule PdfEx.COS.Parser do
   are rejected with `{:error, :max_nesting_depth}` before the stack blows.
   """
 
-  alias PdfEx.COS.{Lexer, Reference, Stream}
+  alias PdfEx.COS.{Lexer, Name, Reference, Stream}
 
   @type parse_result :: {:ok, any(), non_neg_integer()} | {:error, atom()}
 
@@ -76,7 +76,7 @@ defmodule PdfEx.COS.Parser do
         {:ok, nil, next}
 
       {:ok, {:name, name}, next} ->
-        {:ok, String.to_atom(name), next}
+        {:ok, intern_name_value(name), next}
 
       {:ok, {:literal_string, s}, next} ->
         {:ok, s, next}
@@ -125,7 +125,7 @@ defmodule PdfEx.COS.Parser do
       {:ok, {:name, key}, next} ->
         case do_parse(bin, next, depth) do
           {:ok, value, next2} ->
-            parse_dict(bin, next2, [{String.to_atom(key), value} | pairs], depth)
+            parse_dict(bin, next2, [{intern_dict_key(key), value} | pairs], depth)
 
           {:error, _} = err ->
             err
@@ -240,5 +240,24 @@ defmodule PdfEx.COS.Parser do
     else
       find_endstream_loop(bin, offset + 1, bin_size, needle, needle_len)
     end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Atom-safe name interning (CLAUDE.md §3)
+  # ---------------------------------------------------------------------------
+  # Any name the engine ever inspects exists as an atom literal in compiled
+  # code, so to_existing_atom succeeds for exactly the names we care about.
+  # Hostile/unknown names never intern: values become %Name{}, keys stay binary.
+
+  defp intern_name_value(name) do
+    String.to_existing_atom(name)
+  rescue
+    ArgumentError -> %Name{value: name}
+  end
+
+  defp intern_dict_key(key) do
+    String.to_existing_atom(key)
+  rescue
+    ArgumentError -> key
   end
 end

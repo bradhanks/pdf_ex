@@ -18,7 +18,7 @@ defmodule PdfEx.COS.Lexer do
           | :dict_close
           | :array_open
           | :array_close
-          | {:keyword, atom()}
+          | {:keyword, atom() | binary()}
 
   @type result :: {:ok, token(), non_neg_integer()} | {:error, atom()} | :eof
 
@@ -302,7 +302,7 @@ defmodule PdfEx.COS.Lexer do
     if String.contains?(word, ".") do
       case Float.parse(word) do
         {f, ""} -> {:ok, {:number, f}, offset}
-        _ -> {:ok, {:keyword, String.to_atom(word)}, offset}
+        _ -> {:ok, {:keyword, safe_keyword(word)}, offset}
       end
     else
       case Integer.parse(word) do
@@ -312,10 +312,18 @@ defmodule PdfEx.COS.Lexer do
         _ ->
           case Float.parse(word) do
             {f, ""} -> {:ok, {:number, f}, offset}
-            _ -> {:ok, {:keyword, String.to_atom(word)}, offset}
+            _ -> {:ok, {:keyword, safe_keyword(word)}, offset}
           end
       end
     end
+  end
+
+  # Known operators/keywords exist as atom literals in consuming modules;
+  # unknown words stay binary so hostile input cannot grow the atom table.
+  defp safe_keyword(word) do
+    String.to_existing_atom(word)
+  rescue
+    ArgumentError -> word
   end
 
   # bytes is a list of integers; acc is a reversed accumulator (also list of integers)

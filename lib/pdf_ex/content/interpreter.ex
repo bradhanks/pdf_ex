@@ -58,7 +58,7 @@ defmodule PdfEx.Content.Interpreter do
 
     decoders =
       Enum.reduce(fonts, %{}, fn {font_key, font_ref}, acc ->
-        name = Atom.to_string(font_key)
+        name = to_string(font_key)
 
         case load_font_decoder(font_ref, doc) do
           {:ok, decoder} -> Map.put(acc, name, decoder)
@@ -420,7 +420,7 @@ defmodule PdfEx.Content.Interpreter do
     do: {:ok, n, %{state | operand_stack: rest}}
 
   defp pop_name(%{operand_stack: [{:keyword, kw} | rest]} = state),
-    do: {:ok, Atom.to_string(kw), %{state | operand_stack: rest}}
+    do: {:ok, to_string(kw), %{state | operand_stack: rest}}
 
   defp pop_name(state), do: {:error, :not_a_name, state}
 
