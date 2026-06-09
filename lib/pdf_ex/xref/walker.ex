@@ -26,8 +26,9 @@ defmodule PdfEx.XRef.Walker do
       {:ok, {:keyword, :xref}, _} ->
         case Table.parse(bin, offset) do
           {:ok, new_entries, trailer, _next} ->
-            # Newer entries take precedence over older ones collected so far
-            merged = Map.merge(entries, new_entries)
+            # We walk newest -> oldest, so entries already collected are newer
+            # and must win over this (older) revision's entries.
+            merged = Map.merge(new_entries, entries)
             final_trailer = current_trailer || trailer
             prev = get_prev(trailer)
             walk(bin, prev, merged, final_trailer, depth + 1)
@@ -40,7 +41,7 @@ defmodule PdfEx.XRef.Walker do
         # Indirect object header — must be a cross-reference stream (PDF 1.5+)
         case StreamParser.parse(bin, offset) do
           {:ok, new_entries, trailer} ->
-            merged = Map.merge(entries, new_entries)
+            merged = Map.merge(new_entries, entries)
             final_trailer = current_trailer || trailer
             prev = get_prev(trailer)
             walk(bin, prev, merged, final_trailer, depth + 1)
