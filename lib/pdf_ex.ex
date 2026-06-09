@@ -14,7 +14,7 @@ defmodule PdfEx do
   alias PdfEx.{Document, Error}
   alias PdfEx.XRef.{Bootstrap, Walker}
   alias PdfEx.{PageTree, Resolver}
-  alias PdfEx.COS.{Reference, Stream}
+  alias PdfEx.COS.{Lexer, Reference, Stream}
   alias PdfEx.Content.{Interpreter, Layout}
   alias PdfEx.Filter.FlateDecode
 
@@ -25,6 +25,8 @@ defmodule PdfEx do
          {:ok, xref_map, trailer} <- Walker.build_xref_map(data, startxref) do
       doc = %Document{
         source: data,
+        revision_xref_offset: startxref,
+        xref_style: detect_xref_style(data, startxref),
         xref_map: xref_map,
         trailer: trailer,
         object_cache: %{}
@@ -140,6 +142,16 @@ defmodule PdfEx do
 
       _ ->
         bytes
+    end
+  end
+
+  # Classic xref tables begin with the `xref` keyword; PDF 1.5+ xref streams
+  # begin with an indirect-object header (a number).
+  defp detect_xref_style(data, startxref) do
+    case Lexer.tokenize_next(data, startxref) do
+      {:ok, {:keyword, :xref}, _} -> :classic
+      {:ok, {:number, _}, _} -> :stream
+      _ -> :classic
     end
   end
 
