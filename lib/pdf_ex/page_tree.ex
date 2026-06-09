@@ -112,7 +112,7 @@ defmodule PdfEx.PageTree do
   end
 
   defp walk_node(doc, node, ref, inherited, depth) when is_map(node) do
-    inherited = update_inherited(node, inherited)
+    inherited = update_inherited(doc, node, inherited)
 
     case node[:Type] do
       :Pages ->
@@ -136,7 +136,7 @@ defmodule PdfEx.PageTree do
 
       :Page ->
         mediabox = node[:MediaBox] || inherited[:mediabox] || [0, 0, 612, 792]
-        resources = node[:Resources] || inherited[:resources] || %{}
+        resources = resolve_if_ref(doc, node[:Resources]) || inherited[:resources] || %{}
         rotate = node[:Rotate] || inherited[:rotate] || 0
         contents = extract_contents(node[:Contents])
 
@@ -157,16 +157,26 @@ defmodule PdfEx.PageTree do
 
   defp walk_node(_doc, _node, _ref, _inherited, _depth), do: []
 
-  defp update_inherited(node, inherited) do
+  defp update_inherited(doc, node, inherited) do
     inherited
     |> maybe_put(:mediabox, node[:MediaBox])
-    |> maybe_put(:resources, node[:Resources])
+    |> maybe_put(:resources, resolve_if_ref(doc, node[:Resources]))
     |> maybe_put(:rotate, node[:Rotate])
     |> maybe_put(:cropbox, node[:CropBox])
   end
 
   defp maybe_put(map, _key, nil), do: map
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
+
+  # Real-world PDFs frequently store /Resources as an indirect reference.
+  defp resolve_if_ref(doc, %Reference{id: id, gen: gen}) do
+    case Resolver.resolve(doc, {id, gen}) do
+      {:ok, value} -> value
+      _ -> nil
+    end
+  end
+
+  defp resolve_if_ref(_doc, value), do: value
 
   defp extract_contents(nil), do: []
   defp extract_contents(%Reference{} = ref), do: [ref]

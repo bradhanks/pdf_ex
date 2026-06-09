@@ -73,7 +73,7 @@ defmodule PdfEx.Content.Interpreter do
   # ---------------------------------------------------------------------------
 
   defp preload_fonts(state, resources, doc) do
-    fonts = get_in(resources, [:Font]) || %{}
+    fonts = font_dict(resources, doc)
 
     decoders =
       Enum.reduce(fonts, %{}, fn {font_key, font_ref}, acc ->
@@ -87,6 +87,25 @@ defmodule PdfEx.Content.Interpreter do
 
     %{state | decoders: decoders}
   end
+
+  # /Font (like /Resources) may itself be an indirect reference in real PDFs.
+  defp font_dict(resources, doc) when is_map(resources) and not is_struct(resources) do
+    case resources[:Font] do
+      %Reference{id: id, gen: gen} ->
+        case PdfEx.Resolver.resolve(doc, {id, gen}) do
+          {:ok, m} when is_map(m) and not is_struct(m) -> m
+          _ -> %{}
+        end
+
+      m when is_map(m) and not is_struct(m) ->
+        m
+
+      _ ->
+        %{}
+    end
+  end
+
+  defp font_dict(_, _), do: %{}
 
   defp load_font_decoder(%Reference{id: id, gen: gen}, doc) do
     case PdfEx.Resolver.resolve(doc, {id, gen}) do
@@ -505,7 +524,7 @@ defmodule PdfEx.Content.Interpreter do
       |> Enum.map(fn {ch, i} ->
         %Glyph{
           char: ch,
-          char_code: ch |> String.to_charlist() |> hd(),
+          char_code: char_code_of(ch),
           font_ref: state.t_f,
           font_size: font_size,
           x: x + i * char_width,
@@ -526,6 +545,12 @@ defmodule PdfEx.Content.Interpreter do
         operand_stack: []
     }
   end
+
+  # Decoded text may contain raw non-UTF8 bytes (fonts without ToUnicode);
+  # fall back to the first byte rather than raising.
+  defp char_code_of(<<cp::utf8, _::binary>>), do: cp
+  defp char_code_of(<<b, _::binary>>), do: b
+  defp char_code_of(_), do: 0
 
   # Continue glyph numbering across multiple strings of one TJ op.
   defp glyph_index_offset(state) do

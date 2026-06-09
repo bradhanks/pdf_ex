@@ -149,12 +149,22 @@ defmodule PdfEx do
   end
 
   # Classic xref tables begin with the `xref` keyword; PDF 1.5+ xref streams
-  # begin with an indirect-object header (a number).
+  # begin with an indirect-object header (a number). A number that does NOT
+  # parse as an xref stream is a mispointed classic startxref (the Walker
+  # recovers those), so the style is classic.
   defp detect_xref_style(data, startxref) do
     case Lexer.tokenize_next(data, startxref) do
-      {:ok, {:keyword, :xref}, _} -> :classic
-      {:ok, {:number, _}, _} -> :stream
-      _ -> :classic
+      {:ok, {:keyword, :xref}, _} ->
+        :classic
+
+      {:ok, {:number, _}, _} ->
+        case PdfEx.XRef.StreamParser.parse(data, startxref) do
+          {:ok, _, _} -> :stream
+          _ -> :classic
+        end
+
+      _ ->
+        :classic
     end
   end
 

@@ -13,7 +13,10 @@ defmodule PdfEx.XRef.Table do
 
   alias PdfEx.COS.{Lexer, Parser}
 
-  @entry_size 20
+  # 10-digit offset + SP + 5-digit gen + SP + type char = 18 bytes. The spec
+  # mandates a 2-byte EOL after this (20 bytes total), but real-world
+  # producers emit a bare LF (19 bytes) — we consume the EOL leniently.
+  @entry_fixed 18
 
   @spec parse(binary(), non_neg_integer()) ::
           {:ok, map(), map(), non_neg_integer()} | {:error, atom()}
@@ -75,31 +78,33 @@ defmodule PdfEx.XRef.Table do
   defp read_entries(_bin, offset, _first_id, 0, acc), do: {acc, offset}
 
   defp read_entries(bin, offset, id, remaining, acc) do
-    if offset + @entry_size > byte_size(bin) do
+    if offset + @entry_fixed > byte_size(bin) do
       {acc, offset}
     else
-      entry_bin = binary_part(bin, offset, @entry_size)
+      <<obj_offset_str::binary-size(10), _sp1, gen_str::binary-size(5), _sp2, type>> =
+        binary_part(bin, offset, @entry_fixed)
 
-      <<obj_offset_str::binary-size(10), _sp1, gen_str::binary-size(5), _sp2, type, _::binary>> =
-        entry_bin
+      with {obj_offset, ""} <- Integer.parse(obj_offset_str),
+           {gen, ""} <- Integer.parse(gen_str) do
+        entry =
+          case type do
+            ?n -> {:resolved, obj_offset}
+            ?f -> :free
+            _ -> :free
+          end
 
-      obj_offset = :erlang.binary_to_integer(obj_offset_str)
-      gen = :erlang.binary_to_integer(gen_str)
-
-      entry =
-        case type do
-          ?n -> {:resolved, obj_offset}
-          ?f -> :free
-          _ -> :free
-        end
-
-      read_entries(
-        bin,
-        offset + @entry_size,
-        id + 1,
-        remaining - 1,
-        Map.put(acc, {id, gen}, entry)
-      )
+        read_entries(
+          bin,
+          advance_past_eol(bin, offset + @entry_fixed),
+          id + 1,
+          remaining - 1,
+          Map.put(acc, {id, gen}, entry)
+        )
+      else
+        # Not a well-formed entry — stop here; parse_sections/trailer
+        # handling will surface the malformation as a tagged error.
+        _ -> {acc, offset}
+      end
     end
   end
 end

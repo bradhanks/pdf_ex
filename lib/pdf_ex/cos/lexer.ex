@@ -245,10 +245,19 @@ defmodule PdfEx.COS.Lexer do
   defp parse_word(bin, offset, acc) do
     <<char>> = binary_part(bin, offset, 1)
 
-    if char <= 32 or char in @delimiters do
-      categorize_word(:binary.list_to_bin(Enum.reverse(acc)), offset)
-    else
-      parse_word(bin, offset + 1, [char | acc])
+    cond do
+      # First char is already a delimiter (lone `{`, `}`, unbalanced `)`):
+      # returning an empty word here would yield a token at an UNADVANCED
+      # offset — an infinite loop for retrying consumers. Error instead;
+      # callers skip one byte and continue.
+      acc == [] and (char <= 32 or char in @delimiters) ->
+        {:error, :unexpected_delimiter}
+
+      char <= 32 or char in @delimiters ->
+        categorize_word(:binary.list_to_bin(Enum.reverse(acc)), offset)
+
+      true ->
+        parse_word(bin, offset + 1, [char | acc])
     end
   end
 

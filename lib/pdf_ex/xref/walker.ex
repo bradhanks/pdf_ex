@@ -47,14 +47,57 @@ defmodule PdfEx.XRef.Walker do
             walk(bin, prev, merged, final_trailer, depth + 1)
 
           {:error, reason} ->
-            {:error, reason}
+            # Not an xref stream after all: some producers write a startxref
+            # that misses the classic `xref` keyword by a few bytes.
+            case recover_classic_offset(bin, offset) do
+              {:ok, fixed} -> walk(bin, fixed, entries, current_trailer, depth)
+              :error -> {:error, reason}
+            end
         end
 
       :eof ->
         {:ok, entries, current_trailer || %{}}
 
       _ ->
-        {:error, :invalid_xref_location}
+        case recover_classic_offset(bin, offset) do
+          {:ok, fixed} -> walk(bin, fixed, entries, current_trailer, depth)
+          :error -> {:error, :invalid_xref_location}
+        end
+    end
+  end
+
+  @doc """
+  Scans a small window backward from a mispointed startxref offset for the
+  `xref` keyword (skipping matches inside `startxref`). Bounded leniency for
+  producers whose offsets are off by a few bytes.
+  """
+  @spec recover_classic_offset(binary(), non_neg_integer()) ::
+          {:ok, non_neg_integer()} | :error
+  def recover_classic_offset(bin, offset) do
+    window_start = max(offset - 64, 0)
+    window_len = min(offset - window_start + 4, byte_size(bin) - window_start)
+
+    if window_len <= 0 do
+      :error
+    else
+      window = binary_part(bin, window_start, window_len)
+
+      window
+      |> scan_matches("xref")
+      |> Enum.reject(fn pos ->
+        pos >= 5 and binary_part(window, pos - 5, 5) == "start"
+      end)
+      |> List.last()
+      |> case do
+        nil -> :error
+        pos -> {:ok, window_start + pos}
+      end
+    end
+  end
+
+  defp scan_matches(window, needle) do
+    case :binary.matches(window, needle) do
+      matches when is_list(matches) -> Enum.map(matches, fn {pos, _len} -> pos end)
     end
   end
 
