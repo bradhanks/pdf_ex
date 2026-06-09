@@ -99,7 +99,8 @@ defmodule PdfEx.FuzzTest do
        "%PDF-1.4\n1 0 obj\n" <>
          :binary.copy("<<", 5_000) <>
          "\nendobj\ntrailer\n<< /Size 1 >>\nstartxref\n9\n%%EOF"},
-      {"startxref_loop", "%PDF-1.4\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Prev 9 >>\nstartxref\n9\n%%EOF"}
+      {"startxref_loop",
+       "%PDF-1.4\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Prev 9 >>\nstartxref\n9\n%%EOF"}
     ]
 
     for {label, bytes} <- inputs, do: assert_invariants(bytes, label)

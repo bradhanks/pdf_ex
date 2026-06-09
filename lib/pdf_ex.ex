@@ -22,7 +22,8 @@ defmodule PdfEx do
   def open(data) when is_binary(data) do
     with :ok <- verify_header(data),
          {:ok, startxref} <- Bootstrap.find_startxref(data),
-         {:ok, xref_map, trailer} <- Walker.build_xref_map(data, startxref) do
+         {:ok, xref_map, trailer} <- Walker.build_xref_map(data, startxref),
+         :ok <- verify_unencrypted(trailer) do
       doc = %Document{
         source: data,
         revision_xref_offset: startxref,
@@ -170,4 +171,11 @@ defmodule PdfEx do
 
   defp verify_header(<<"%PDF-", _::binary>>), do: :ok
   defp verify_header(_), do: {:error, :not_a_pdf}
+
+  # Encryption is unsupported: fail clearly at open rather than returning
+  # garbage from every downstream string/stream read.
+  # Walker guarantees a map trailer.
+  defp verify_unencrypted(trailer) do
+    if Map.has_key?(trailer, :Encrypt), do: {:error, :encrypted_pdf}, else: :ok
+  end
 end
