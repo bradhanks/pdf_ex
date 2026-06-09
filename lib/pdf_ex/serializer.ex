@@ -2,6 +2,7 @@ defmodule PdfEx.Serializer do
   @moduledoc "Incremental-first PDF serializer. Lossless: untouched bytes are the output's prefix."
 
   alias PdfEx.Document
+  alias PdfEx.COS.HexString
   alias PdfEx.COS.Serializer, as: COS
   alias PdfEx.XRef.{Builder, StreamBuilder}
 
@@ -46,6 +47,7 @@ defmodule PdfEx.Serializer do
     trailer =
       doc.trailer
       |> Map.take([:Root, :Info])
+      |> put_id(doc.trailer[:ID])
       |> Map.put(:Size, new_size)
       |> Map.put(:Prev, prev)
 
@@ -65,4 +67,15 @@ defmodule PdfEx.Serializer do
         source <> objects_bin <> table <> trailer_bin
     end
   end
+
+  # Re-emit /ID as hex strings — always valid regardless of the raw bytes,
+  # which sidesteps the literal-vs-hex escaping ambiguity for binary IDs.
+  defp put_id(trailer, [a, b]) when is_binary(a) and is_binary(b) do
+    Map.put(trailer, :ID, [
+      %HexString{value: Base.encode16(a)},
+      %HexString{value: Base.encode16(b)}
+    ])
+  end
+
+  defp put_id(trailer, _), do: trailer
 end

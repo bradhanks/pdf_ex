@@ -14,13 +14,20 @@ defmodule PdfEx.Support.PdfBuilder do
         |> PdfBuilder.build()
   """
 
-  defstruct version: "1.4", objects: [], next_id: 1
+  defstruct version: "1.4", objects: [], next_id: 1, trailer_extra: ""
 
   @type t :: %__MODULE__{
           version: String.t(),
           objects: [{pos_integer(), String.t()}],
-          next_id: pos_integer()
+          next_id: pos_integer(),
+          trailer_extra: String.t()
         }
+
+  @doc "Extra trailer entries, e.g. ~s(/ID [<AABB> <CCDD>])."
+  @spec with_trailer_extra(t(), String.t()) :: t()
+  def with_trailer_extra(%__MODULE__{} = builder, extra) when is_binary(extra) do
+    %__MODULE__{builder | trailer_extra: " " <> extra}
+  end
 
   @spec new(String.t()) :: t()
   def new(version \\ "1.4"), do: %__MODULE__{version: version}
@@ -72,7 +79,7 @@ defmodule PdfEx.Support.PdfBuilder do
 
     trailer = """
     trailer
-    << /Size #{n} /Root 1 0 R >>
+    << /Size #{n} /Root 1 0 R#{builder.trailer_extra} >>
     startxref
     #{xref_offset}
     %%EOF
