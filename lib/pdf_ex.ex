@@ -45,7 +45,9 @@ defmodule PdfEx do
   @spec open!(binary()) :: Document.t()
   def open!(data) do
     case open(data) do
-      {:ok, doc} -> doc
+      {:ok, doc} ->
+        doc
+
       {:error, %Error{reason: reason, message: msg}} ->
         raise "PdfEx.open! failed: #{reason} — #{msg}"
     end
@@ -88,7 +90,8 @@ defmodule PdfEx do
   end
 
   @spec extract_text(Document.t(), pos_integer()) :: {:ok, String.t()} | {:error, any()}
-  def extract_text(%Document{} = doc, page_number) when is_integer(page_number) and page_number >= 1 do
+  def extract_text(%Document{} = doc, page_number)
+      when is_integer(page_number) and page_number >= 1 do
     case pages(doc) do
       {:ok, page_list} ->
         case Enum.at(page_list, page_number - 1) do

@@ -95,6 +95,7 @@ defmodule PdfEx.COS.ParserTest do
 
     test "parses dict indirect object" do
       bin = "2 0 obj\n<< /Type /Pages /Count 0 /Kids [] >>\nendobj"
+
       assert {:ok, {2, 0, %{Type: :Pages, Count: 0, Kids: []}}, _} =
                Parser.parse_indirect_object(bin, 0)
     end

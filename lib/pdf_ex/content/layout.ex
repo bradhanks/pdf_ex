@@ -176,15 +176,17 @@ defmodule PdfEx.Content.Layout do
   end
 
   defp process_column_zone(spans, midpoint) do
-    left_spans = Enum.filter(spans, fn span ->
-      x = List.first(span).x
-      x < midpoint
-    end)
+    left_spans =
+      Enum.filter(spans, fn span ->
+        x = List.first(span).x
+        x < midpoint
+      end)
 
-    right_spans = Enum.filter(spans, fn span ->
-      x = List.first(span).x
-      x >= midpoint
-    end)
+    right_spans =
+      Enum.filter(spans, fn span ->
+        x = List.first(span).x
+        x >= midpoint
+      end)
 
     left_text = Enum.map_join(left_spans, "\n", &span_text/1)
     right_text = Enum.map_join(right_spans, "\n", &span_text/1)

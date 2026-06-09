@@ -39,7 +39,8 @@ defmodule PdfEx.Font.Decoder do
     159 => "Ÿ"
   }
 
-  @type decoder :: %{to_unicode: map(), encoding: {:standard, atom()} | {:differences, map()}} | nil
+  @type decoder ::
+          %{to_unicode: map(), encoding: {:standard, atom()} | {:differences, map()}} | nil
 
   @spec decode(binary(), decoder()) :: String.t()
   def decode(bytes, nil), do: bytes

@@ -20,7 +20,9 @@ defmodule PdfExTest do
     PdfBuilder.new()
     |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
     |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
-    |> PdfBuilder.add_object("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 4 0 R >>")
+    |> PdfBuilder.add_object(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 4 0 R >>"
+    )
     |> PdfBuilder.add_stream_object("BT\n1 0 0 1 100 700 Tm\n(Hello World) Tj\nET\n")
     |> PdfBuilder.build()
   end
@@ -29,9 +31,13 @@ defmodule PdfExTest do
     PdfBuilder.new()
     |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
     |> PdfBuilder.add_object("<< /Type /Pages /Count 2 /Kids [3 0 R 5 0 R] >>")
-    |> PdfBuilder.add_object("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 4 0 R >>")
+    |> PdfBuilder.add_object(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 4 0 R >>"
+    )
     |> PdfBuilder.add_stream_object("BT\n1 0 0 1 100 700 Tm\n(Page One) Tj\nET\n")
-    |> PdfBuilder.add_object("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 6 0 R >>")
+    |> PdfBuilder.add_object(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 6 0 R >>"
+    )
     |> PdfBuilder.add_stream_object("BT\n1 0 0 1 100 700 Tm\n(Page Two) Tj\nET\n")
     |> PdfBuilder.build()
   end

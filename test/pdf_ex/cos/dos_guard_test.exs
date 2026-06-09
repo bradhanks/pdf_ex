@@ -58,7 +58,9 @@ defmodule PdfEx.COS.DosGuardTest do
         |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
         |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
         |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [4 0 R] /Parent 2 0 R >>")
-        |> PdfBuilder.add_object("<< /Type /Page /MediaBox [0 0 612 792] /Resources << >> /Parent 3 0 R >>")
+        |> PdfBuilder.add_object(
+          "<< /Type /Page /MediaBox [0 0 612 792] /Resources << >> /Parent 3 0 R >>"
+        )
         |> PdfBuilder.build()
 
       {:ok, doc} = PdfEx.open(pdf)

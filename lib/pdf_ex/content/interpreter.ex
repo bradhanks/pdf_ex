@@ -210,7 +210,15 @@ defmodule PdfEx.Content.Interpreter do
   # Operator dispatch
   # ---------------------------------------------------------------------------
 
-  defp execute_op(:BT, state), do: %{state | in_text: true, tm: {1, 0, 0, 1, 0, 0}, tlm: {1, 0, 0, 1, 0, 0}, operand_stack: []}
+  defp execute_op(:BT, state),
+    do: %{
+      state
+      | in_text: true,
+        tm: {1, 0, 0, 1, 0, 0},
+        tlm: {1, 0, 0, 1, 0, 0},
+        operand_stack: []
+    }
+
   defp execute_op(:ET, state), do: %{state | in_text: false, operand_stack: []}
 
   # /F1 10 Tf: push name (/F1), push size (10) → stack = [size, name, ...]
@@ -371,24 +379,28 @@ defmodule PdfEx.Content.Interpreter do
   defp execute_op(:W, state), do: %{state | operand_stack: []}
   defp execute_op(:"W*", state), do: %{state | operand_stack: []}
   defp execute_op(:Do, state), do: %{state | operand_stack: []}
+
   defp execute_op(:Tc, state) do
     case pop_number(state) do
       {:ok, tc, state1} -> %{state1 | char_spacing: tc / 1.0, operand_stack: []}
       _ -> %{state | operand_stack: []}
     end
   end
+
   defp execute_op(:Tw, state) do
     case pop_number(state) do
       {:ok, tw, state1} -> %{state1 | word_spacing: tw / 1.0, operand_stack: []}
       _ -> %{state | operand_stack: []}
     end
   end
+
   defp execute_op(:TL, state) do
     case pop_number(state) do
       {:ok, tl, state1} -> %{state1 | leading: tl / 1.0, operand_stack: []}
       _ -> %{state | operand_stack: []}
     end
   end
+
   defp execute_op(:Ts, state), do: %{state | operand_stack: []}
   defp execute_op(:Tz, state), do: %{state | operand_stack: []}
   defp execute_op(:Tr, state), do: %{state | operand_stack: []}

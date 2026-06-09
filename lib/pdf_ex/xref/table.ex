@@ -93,7 +93,13 @@ defmodule PdfEx.XRef.Table do
           _ -> :free
         end
 
-      read_entries(bin, offset + @entry_size, id + 1, remaining - 1, Map.put(acc, {id, gen}, entry))
+      read_entries(
+        bin,
+        offset + @entry_size,
+        id + 1,
+        remaining - 1,
+        Map.put(acc, {id, gen}, entry)
+      )
     end
   end
 end

@@ -33,10 +33,13 @@ defmodule PdfEx.COS.Parser do
   Returns `{:ok, {obj_num, gen_num, value}, next_offset}`.
   """
   @spec parse_indirect_object(binary(), non_neg_integer()) ::
-          {:ok, {non_neg_integer(), non_neg_integer(), any()}, non_neg_integer()} | {:error, atom()}
+          {:ok, {non_neg_integer(), non_neg_integer(), any()}, non_neg_integer()}
+          | {:error, atom()}
   def parse_indirect_object(bin, offset) do
-    with {:ok, {:number, obj_num}, next1} when is_integer(obj_num) <- Lexer.tokenize_next(bin, offset),
-         {:ok, {:number, gen_num}, next2} when is_integer(gen_num) <- Lexer.tokenize_next(bin, next1),
+    with {:ok, {:number, obj_num}, next1} when is_integer(obj_num) <-
+           Lexer.tokenize_next(bin, offset),
+         {:ok, {:number, gen_num}, next2} when is_integer(gen_num) <-
+           Lexer.tokenize_next(bin, next1),
          {:ok, {:keyword, :obj}, next3} <- Lexer.tokenize_next(bin, next2),
          {:ok, value, next4} <- do_parse(bin, next3, 0) do
       case maybe_parse_stream(bin, next4, value) do
@@ -101,7 +104,8 @@ defmodule PdfEx.COS.Parser do
   # Two-token lookahead to detect `N G R` indirect references.
   # `offset` is already past the first number; `n` is its value.
   defp try_indirect_ref(bin, offset, n) do
-    with {:ok, {:number, gen}, next1} when is_integer(gen) and gen >= 0 <- Lexer.tokenize_next(bin, offset),
+    with {:ok, {:number, gen}, next1} when is_integer(gen) and gen >= 0 <-
+           Lexer.tokenize_next(bin, offset),
          {:ok, {:keyword, :R}, next2} <- Lexer.tokenize_next(bin, next1) do
       {:ok, %Reference{id: n, gen: gen}, next2}
     else
@@ -120,8 +124,11 @@ defmodule PdfEx.COS.Parser do
 
       {:ok, {:name, key}, next} ->
         case do_parse(bin, next, depth) do
-          {:ok, value, next2} -> parse_dict(bin, next2, [{String.to_atom(key), value} | pairs], depth)
-          {:error, _} = err -> err
+          {:ok, value, next2} ->
+            parse_dict(bin, next2, [{String.to_atom(key), value} | pairs], depth)
+
+          {:error, _} = err ->
+            err
         end
 
       :eof ->
@@ -166,7 +173,9 @@ defmodule PdfEx.COS.Parser do
         else
           case find_endstream(bin, stream_data_start) do
             {:ok, end_offset} ->
-              raw = :binary.copy(binary_part(bin, stream_data_start, end_offset - stream_data_start))
+              raw =
+                :binary.copy(binary_part(bin, stream_data_start, end_offset - stream_data_start))
+
               {:ok, %Stream{dictionary: dict, raw_bytes: raw}, end_offset}
 
             :not_found ->

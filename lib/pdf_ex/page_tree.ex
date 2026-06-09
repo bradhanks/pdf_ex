@@ -58,8 +58,11 @@ defmodule PdfEx.PageTree do
           case kid_ref do
             %Reference{id: id, gen: gen} ->
               case Resolver.resolve(doc, {id, gen}) do
-                {:ok, kid_node} -> walk_node(doc, kid_node, %{id: {id, gen}}, inherited, depth + 1)
-                _ -> []
+                {:ok, kid_node} ->
+                  walk_node(doc, kid_node, %{id: {id, gen}}, inherited, depth + 1)
+
+                _ ->
+                  []
               end
 
             _ ->

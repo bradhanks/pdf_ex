@@ -64,7 +64,10 @@ defmodule PdfEx.COS.Lexer do
   defp lex_lt(bin, offset) do
     if offset + 1 < byte_size(bin) do
       <<next>> = binary_part(bin, offset + 1, 1)
-      if next == ?<, do: {:ok, :dict_open, offset + 2}, else: parse_hex_string(bin, offset + 1, [])
+
+      if next == ?<,
+        do: {:ok, :dict_open, offset + 2},
+        else: parse_hex_string(bin, offset + 1, [])
     else
       {:error, :unexpected_eof}
     end
@@ -83,7 +86,10 @@ defmodule PdfEx.COS.Lexer do
 
   defp skip_comment(bin, offset) do
     <<char>> = binary_part(bin, offset, 1)
-    if char == ?\r or char == ?\n, do: tokenize_next(bin, offset + 1), else: skip_comment(bin, offset + 1)
+
+    if char == ?\r or char == ?\n,
+      do: tokenize_next(bin, offset + 1),
+      else: skip_comment(bin, offset + 1)
   end
 
   defp parse_name(bin, offset, acc) when offset >= byte_size(bin) do
@@ -149,6 +155,7 @@ defmodule PdfEx.COS.Lexer do
         case decode_escape(bin, offset + 1) do
           {:ok, bytes, new_offset} ->
             parse_literal_string(bin, new_offset, depth, prepend_reversed(bytes, acc))
+
           {:error, _} = err ->
             err
         end
@@ -174,24 +181,44 @@ defmodule PdfEx.COS.Lexer do
     <<char>> = binary_part(bin, offset, 1)
 
     case char do
-      ?n -> {:ok, [?\n], offset + 1}
-      ?r -> {:ok, [?\r], offset + 1}
-      ?t -> {:ok, [?\t], offset + 1}
-      ?b -> {:ok, [?\b], offset + 1}
-      ?f -> {:ok, [?\f], offset + 1}
-      ?( -> {:ok, [?(], offset + 1}
-      ?) -> {:ok, [?)], offset + 1}
-      ?\\ -> {:ok, [?\\], offset + 1}
+      ?n ->
+        {:ok, [?\n], offset + 1}
+
+      ?r ->
+        {:ok, [?\r], offset + 1}
+
+      ?t ->
+        {:ok, [?\t], offset + 1}
+
+      ?b ->
+        {:ok, [?\b], offset + 1}
+
+      ?f ->
+        {:ok, [?\f], offset + 1}
+
+      ?( ->
+        {:ok, [?(], offset + 1}
+
+      ?) ->
+        {:ok, [?)], offset + 1}
+
+      ?\\ ->
+        {:ok, [?\\], offset + 1}
+
       ?\r ->
         new_offset =
           if offset + 1 < byte_size(bin) and binary_part(bin, offset + 1, 1) == <<?\n>>,
             do: offset + 2,
             else: offset + 1
+
         {:ok, [], new_offset}
+
       ?\n ->
         {:ok, [], offset + 1}
+
       d when d >= ?0 and d <= ?7 ->
         parse_octal(bin, offset, 0, 0)
+
       _ ->
         {:ok, [char], offset + 1}
     end
@@ -227,19 +254,45 @@ defmodule PdfEx.COS.Lexer do
 
   defp categorize_word(word, offset) do
     case word do
-      "true" -> {:ok, {:boolean, true}, offset}
-      "false" -> {:ok, {:boolean, false}, offset}
-      "null" -> {:ok, :null, offset}
-      "obj" -> {:ok, {:keyword, :obj}, offset}
-      "endobj" -> {:ok, {:keyword, :endobj}, offset}
-      "stream" -> {:ok, {:keyword, :stream}, offset}
-      "endstream" -> {:ok, {:keyword, :endstream}, offset}
-      "xref" -> {:ok, {:keyword, :xref}, offset}
-      "trailer" -> {:ok, {:keyword, :trailer}, offset}
-      "startxref" -> {:ok, {:keyword, :startxref}, offset}
-      "R" -> {:ok, {:keyword, :R}, offset}
-      "f" -> {:ok, {:keyword, :f}, offset}
-      "n" -> {:ok, {:keyword, :n}, offset}
+      "true" ->
+        {:ok, {:boolean, true}, offset}
+
+      "false" ->
+        {:ok, {:boolean, false}, offset}
+
+      "null" ->
+        {:ok, :null, offset}
+
+      "obj" ->
+        {:ok, {:keyword, :obj}, offset}
+
+      "endobj" ->
+        {:ok, {:keyword, :endobj}, offset}
+
+      "stream" ->
+        {:ok, {:keyword, :stream}, offset}
+
+      "endstream" ->
+        {:ok, {:keyword, :endstream}, offset}
+
+      "xref" ->
+        {:ok, {:keyword, :xref}, offset}
+
+      "trailer" ->
+        {:ok, {:keyword, :trailer}, offset}
+
+      "startxref" ->
+        {:ok, {:keyword, :startxref}, offset}
+
+      "R" ->
+        {:ok, {:keyword, :R}, offset}
+
+      "f" ->
+        {:ok, {:keyword, :f}, offset}
+
+      "n" ->
+        {:ok, {:keyword, :n}, offset}
+
       _ ->
         parse_number(word, offset)
     end
@@ -253,7 +306,9 @@ defmodule PdfEx.COS.Lexer do
       end
     else
       case Integer.parse(word) do
-        {i, ""} -> {:ok, {:number, i}, offset}
+        {i, ""} ->
+          {:ok, {:number, i}, offset}
+
         _ ->
           case Float.parse(word) do
             {f, ""} -> {:ok, {:number, f}, offset}

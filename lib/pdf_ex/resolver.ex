@@ -55,7 +55,8 @@ defmodule PdfEx.Resolver do
   defp load_from_stream(doc, stream_id, index, depth) do
     with {:ok, stream_obj} <- do_resolve(doc, {stream_id, 0}, depth + 1),
          %Stream{} = stream <- stream_obj,
-         {:ok, decompressed} <- FlateDecode.decode(stream.raw_bytes, stream.dictionary[:DecodeParms]),
+         {:ok, decompressed} <-
+           FlateDecode.decode(stream.raw_bytes, stream.dictionary[:DecodeParms]),
          {:ok, value} <- ObjectStream.unpack_object(decompressed, index, stream.dictionary) do
       {:ok, value}
     else
@@ -71,8 +72,14 @@ defmodule PdfEx.Resolver do
         case do_resolve(doc, {id, gen}, 0) do
           {:ok, len} when is_integer(len) ->
             resolved_dict = Map.put(dict, :Length, len)
-            raw = if len <= byte_size(stream.raw_bytes), do: binary_part(stream.raw_bytes, 0, len), else: stream.raw_bytes
+
+            raw =
+              if len <= byte_size(stream.raw_bytes),
+                do: binary_part(stream.raw_bytes, 0, len),
+                else: stream.raw_bytes
+
             %Stream{stream | dictionary: resolved_dict, raw_bytes: :binary.copy(raw)}
+
           _ ->
             stream
         end
