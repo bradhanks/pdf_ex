@@ -5,7 +5,12 @@ defmodule PdfEx.Convert do
   y_pdf - font_size`. Semantic mode is Tier 2.
   """
 
-  alias PdfEx.{Document, Error, Glyphs}
+  alias PdfEx.{Document, Error, Glyphs, Resolver}
+  alias PdfEx.Content.Tokens
+  alias PdfEx.COS.Stream
+
+  @positioning_ops [:Td, :TD, :Tm]
+  @show_ops [:Tj, :TJ, :"'", :"\""]
 
   @spec to_html(Document.t(), keyword()) :: {:ok, binary()} | {:error, Error.t()}
   def to_html(%Document{} = doc, opts \\ []) do
@@ -13,6 +18,121 @@ defmodule PdfEx.Convert do
       :visual -> visual_html(doc)
       _ -> {:error, Error.new(:unsupported_mode)}
     end
+  end
+
+  @doc """
+  Moves the span containing `uid` so that glyph lands at the given x/y.
+
+  Token-span patch: rewrites only the nearest preceding Td/TD/Tm operands in
+  the content stream (no regeneration); marks only that /Contents object
+  dirty. Equal-position mutations are no-ops (dirty_objects untouched).
+  """
+  @spec apply_visual_mutation(Document.t(), binary(), %{x: number(), y: number()}) ::
+          {:ok, Document.t()} | {:error, Error.t()}
+  def apply_visual_mutation(%Document{} = doc, uid, %{x: new_x, y: new_y}) do
+    with {:ok, indexed} <- Glyphs.index(doc),
+         {:ok, contents_ref, op_index, glyph} <- lookup(indexed, uid) do
+      dx = new_x / 1.0 - glyph.x
+      dy = new_y / 1.0 - glyph.y
+
+      if dx == 0.0 and dy == 0.0 do
+        {:ok, indexed}
+      else
+        patch_position(indexed, contents_ref, op_index, dx, dy)
+      end
+    end
+  end
+
+  defp lookup(doc, uid) do
+    case doc.uid_index[uid] do
+      {:glyph, contents_ref, op_index, _glyph_idx} ->
+        glyph = doc.glyphs |> Map.values() |> List.flatten() |> Enum.find(&(&1.id == uid))
+        {:ok, contents_ref, op_index, glyph}
+
+      _ ->
+        {:error, Error.new(:unknown_uid)}
+    end
+  end
+
+  defp patch_position(doc, contents_ref, op_index, dx, dy) do
+    with {:ok, %Stream{dictionary: dict} = stream} <- resolve_stream(doc, contents_ref),
+         :ok <- ensure_uncompressed(dict),
+         {:ok, pos_op} <- find_positioning_op(Tokens.parse_ops(stream.raw_bytes), op_index) do
+      bytes = stream.raw_bytes
+      {start, stop} = pos_op.region
+      replacement = " " <> render_patched(pos_op, dx, dy)
+
+      new_bytes =
+        binary_part(bytes, 0, start) <>
+          replacement <> binary_part(bytes, stop, byte_size(bytes) - stop)
+
+      new_stream = %Stream{
+        dictionary: Map.put(dict, :Length, byte_size(new_bytes)),
+        raw_bytes: new_bytes
+      }
+
+      dirty = Map.put(doc.dirty_objects, contents_ref, {:update, new_stream})
+      # Positions changed: drop the memoized projection so it rebuilds lazily.
+      {:ok, %{doc | dirty_objects: dirty, glyphs: nil, uid_index: nil}}
+    end
+  end
+
+  defp resolve_stream(doc, ref) do
+    case Resolver.resolve(doc, ref) do
+      {:ok, %Stream{} = s} -> {:ok, s}
+      _ -> {:error, Error.new(:contents_not_a_stream)}
+    end
+  end
+
+  defp ensure_uncompressed(dict) do
+    if dict[:Filter] || dict[:F],
+      do: {:error, Error.new(:unsupported_filter, "Phase 3 patches uncompressed streams only")},
+      else: :ok
+  end
+
+  # The Nth show op's position comes from the nearest preceding Td/TD/Tm.
+  defp find_positioning_op(ops, show_op_index) do
+    show_positions =
+      ops
+      |> Enum.with_index()
+      |> Enum.filter(fn {op, _i} -> op.operator in @show_ops end)
+
+    case Enum.at(show_positions, show_op_index) do
+      nil ->
+        {:error, Error.new(:unknown_uid)}
+
+      {_show_op, ops_idx} ->
+        ops
+        |> Enum.take(ops_idx)
+        |> Enum.reverse()
+        |> Enum.find(&(&1.operator in @positioning_ops))
+        |> case do
+          nil -> {:error, Error.new(:unpatchable, "no Td/TD/Tm precedes this span")}
+          pos_op -> {:ok, pos_op}
+        end
+    end
+  end
+
+  defp render_patched(%{operator: op, operands: operands}, dx, dy) when op in [:Td, :TD] do
+    [{:number, tx}, {:number, ty}] = operands
+    "#{fmt_num(tx + dx)} #{fmt_num(ty + dy)} #{op}"
+  end
+
+  defp render_patched(%{operator: :Tm, operands: operands}, dx, dy) do
+    [{:number, a}, {:number, b}, {:number, c}, {:number, d}, {:number, e}, {:number, f}] =
+      operands
+
+    # Delta applies to the translation components only (documented limitation
+    # for scaled/rotated matrices).
+    Enum.map_join([a, b, c, d, e + dx, f + dy], " ", &fmt_num/1) <> " Tm"
+  end
+
+  defp fmt_num(n) do
+    rounded = Float.round(n / 1.0, 6)
+
+    if rounded == Float.round(rounded),
+      do: Integer.to_string(trunc(rounded)),
+      else: PdfEx.COS.Serializer.serialize_val(rounded)
   end
 
   defp visual_html(doc) do
