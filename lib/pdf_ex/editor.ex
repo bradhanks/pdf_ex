@@ -73,6 +73,38 @@ defmodule PdfEx.Editor do
 
   def insert_page(%Document{}, _at, _ref), do: {:error, Error.new(:page_index_out_of_range)}
 
+  @doc """
+  Reorders pages by a permutation of 1..page_count.
+
+  Flat trees (all pages direct kids of the root /Pages node) get a minimal
+  rewrite of the root /Kids only. Nested trees are flattened under the root:
+  intermediate /Pages nodes are freed and every page's /Parent is rewired.
+  Limitation: pages relying on attributes inherited from a freed intermediate
+  node lose them (documented Phase 2 limitation).
+  """
+  @spec reorder_pages(Document.t(), [pos_integer()]) ::
+          {:ok, Document.t()} | {:error, Error.t()}
+  def reorder_pages(%Document{} = doc, permutation) when is_list(permutation) do
+    with {:ok, entries} <- walk(doc),
+         :ok <- valid_permutation(permutation, length(entries)),
+         {:ok, root_ref} <- root(doc) do
+      ordered_refs = Enum.map(permutation, fn i -> Enum.at(entries, i - 1).ref end)
+      {:ok, root_node} = Resolver.resolve(doc, root_ref)
+
+      dirty =
+        if Enum.all?(entries, &(&1.ancestors == [root_ref])) do
+          new_root = Map.put(root_node, :Kids, Enum.map(ordered_refs, &to_reference/1))
+          Map.put(doc.dirty_objects, root_ref, {:update, new_root})
+        else
+          flatten_under_root(doc, root_node, root_ref, entries, ordered_refs)
+        end
+
+      {:ok, %{doc | dirty_objects: dirty}}
+    end
+  end
+
+  def reorder_pages(%Document{}, _), do: {:error, Error.new(:invalid_permutation)}
+
   # ---------------------------------------------------------------------------
   # Private
   # ---------------------------------------------------------------------------
@@ -153,4 +185,38 @@ defmodule PdfEx.Editor do
   end
 
   defp to_reference({id, gen}), do: %Reference{id: id, gen: gen}
+
+  defp root(doc) do
+    case PageTree.root_pages_ref(doc) do
+      {:ok, ref} -> {:ok, ref}
+      {:error, reason} -> {:error, Error.new(reason)}
+    end
+  end
+
+  defp valid_permutation(perm, count) do
+    if Enum.sort(perm) == Enum.to_list(1..count),
+      do: :ok,
+      else: {:error, Error.new(:invalid_permutation)}
+  end
+
+  defp flatten_under_root(doc, root_node, root_ref, entries, ordered_refs) do
+    new_root =
+      root_node
+      |> Map.put(:Kids, Enum.map(ordered_refs, &to_reference/1))
+      |> Map.put(:Count, length(ordered_refs))
+
+    intermediates =
+      entries
+      |> Enum.flat_map(& &1.ancestors)
+      |> Enum.uniq()
+      |> Enum.reject(&(&1 == root_ref))
+
+    base = Map.put(doc.dirty_objects, root_ref, {:update, new_root})
+    base = Enum.reduce(intermediates, base, &Map.put(&2, &1, :free))
+
+    Enum.reduce(entries, base, fn %{ref: ref}, acc ->
+      {:ok, page} = Resolver.resolve(doc, ref)
+      Map.put(acc, ref, {:update, Map.put(page, :Parent, to_reference(root_ref))})
+    end)
+  end
 end

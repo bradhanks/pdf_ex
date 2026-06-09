@@ -118,6 +118,52 @@ defmodule PdfEx.EditorTest do
     end
   end
 
+  describe "reorder_pages/2" do
+    test "flat permutation rewrites only the root /Kids; /Count unchanged" do
+      bytes = PdfFixtures.flat_three_page()
+      {:ok, doc} = PdfEx.open(bytes)
+
+      {:ok, doc2} = Editor.reorder_pages(doc, [3, 1, 2])
+
+      # Minimal dirt: just the root /Pages node.
+      assert Map.keys(doc2.dirty_objects) == [{2, 0}]
+
+      out = Serializer.serialize(doc2, [])
+      assert binary_part(out, 0, byte_size(bytes)) == bytes
+
+      {:ok, reopened} = PdfEx.open(out)
+      assert PdfFixtures.page_widths(reopened) == [103, 101, 102]
+      {:ok, root} = Resolver.resolve(reopened, {2, 0})
+      assert root[:Count] == 3
+    end
+
+    test "nested tree flattens under root; intermediates freed; /Parent rewired" do
+      {:ok, doc} = PdfEx.open(PdfFixtures.nested_three_page())
+
+      {:ok, doc2} = Editor.reorder_pages(doc, [3, 2, 1])
+      {:ok, reopened} = PdfEx.open(Serializer.serialize(doc2, []))
+
+      assert PdfFixtures.page_widths(reopened) == [103, 102, 101]
+      assert {:ok, 3} = PdfEx.page_count(reopened)
+
+      # Inner /Pages node (3) was freed in the new revision.
+      assert reopened.xref_map[{3, 1}] == :free
+
+      {:ok, page4} = Resolver.resolve(reopened, {4, 0})
+      assert page4[:Parent] == %PdfEx.COS.Reference{id: 2, gen: 0}
+    end
+
+    test "invalid permutation errors" do
+      {:ok, doc} = PdfEx.open(PdfFixtures.flat_three_page())
+
+      assert {:error, %PdfEx.Error{reason: :invalid_permutation}} =
+               Editor.reorder_pages(doc, [1, 1, 2])
+
+      assert {:error, %PdfEx.Error{reason: :invalid_permutation}} =
+               Editor.reorder_pages(doc, [1, 2])
+    end
+  end
+
   # Stage a brand-new page object in dirty_objects, then insert its ref.
   defp stage_new_page(doc, width) do
     new_id = doc.trailer[:Size]
