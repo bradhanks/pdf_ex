@@ -43,6 +43,70 @@ defmodule PdfEx.PageTree do
     end
   end
 
+  @type ref_entry :: %{ref: Document.ref_key(), ancestors: [Document.ref_key()]}
+
+  @doc """
+  Ordered page refs with their ancestor /Pages chains (nearest parent first,
+  root last). The structural counterpart of `walk_pages/1` — used by
+  `PdfEx.Editor` to know which nodes to dirty for a given page.
+  """
+  @spec walk_refs(Document.t()) :: {:ok, [ref_entry()]} | {:error, :cannot_walk_page_tree}
+  def walk_refs(%Document{} = doc) do
+    with {:ok, root_ref} <- root_pages_ref(doc),
+         {:ok, root} <- Resolver.resolve(doc, root_ref) do
+      {:ok, collect_refs(doc, root, [root_ref], 0)}
+    else
+      _ -> {:error, :cannot_walk_page_tree}
+    end
+  end
+
+  @doc "The catalog's /Pages node as a ref_key."
+  @spec root_pages_ref(Document.t()) ::
+          {:ok, Document.ref_key()} | {:error, :cannot_walk_page_tree}
+  def root_pages_ref(%Document{} = doc) do
+    with %Reference{id: id, gen: gen} <- doc.trailer[:Root],
+         {:ok, catalog} <- Resolver.resolve(doc, {id, gen}),
+         %Reference{id: pid, gen: pgen} <- catalog[:Pages] do
+      {:ok, {pid, pgen}}
+    else
+      _ -> {:error, :cannot_walk_page_tree}
+    end
+  end
+
+  defp collect_refs(_doc, _node, _ancestors, depth) when depth >= @max_depth, do: []
+
+  defp collect_refs(doc, node, ancestors, depth) when is_map(node) do
+    case node[:Type] do
+      :Pages ->
+        Enum.flat_map(node[:Kids] || [], fn
+          %Reference{id: id, gen: gen} ->
+            kid_key = {id, gen}
+
+            case Resolver.resolve(doc, kid_key) do
+              {:ok, kid} when is_map(kid) -> kid_refs(doc, kid, kid_key, ancestors, depth)
+              _ -> []
+            end
+
+          _ ->
+            []
+        end)
+
+      _ ->
+        []
+    end
+  end
+
+  defp collect_refs(_doc, _node, _ancestors, _depth), do: []
+
+  defp kid_refs(doc, kid, kid_key, ancestors, depth) do
+    cond do
+      is_struct(kid) -> []
+      kid[:Type] == :Page -> [%{ref: kid_key, ancestors: ancestors}]
+      kid[:Type] == :Pages -> collect_refs(doc, kid, [kid_key | ancestors], depth + 1)
+      true -> []
+    end
+  end
+
   defp walk_node(_doc, _node, _ref, _inherited, depth) when depth >= @max_depth do
     []
   end
