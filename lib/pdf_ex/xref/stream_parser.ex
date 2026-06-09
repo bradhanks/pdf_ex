@@ -33,18 +33,37 @@ defmodule PdfEx.XRef.StreamParser do
     size = Map.get(dict, :Size, 0)
     raw_index = Map.get(dict, :Index, [0, size])
 
-    [w1, w2, w3] = Enum.map(w, &to_integer/1)
-    entry_size = w1 + w2 + w3
-    index_pairs = chunk_pairs(raw_index)
+    # /W must be exactly three non-negative widths with a positive total —
+    # anything else (corrupt or hostile) is a malformed stream, not a crash.
+    case w do
+      [_, _, _] ->
+        [w1, w2, w3] = Enum.map(w, &to_integer/1)
 
-    {entries, _} =
-      Enum.reduce(index_pairs, {%{}, 0}, fn {first, count}, {acc, data_offset} ->
-        new_acc = parse_section(data, data_offset, first, count, w1, w2, w3, entry_size, acc)
-        {new_acc, data_offset + count * entry_size}
-      end)
+        if w1 < 0 or w2 < 0 or w3 < 0 or w1 + w2 + w3 == 0 do
+          {:error, :malformed_xref_stream_widths}
+        else
+          entry_size = w1 + w2 + w3
+          index_pairs = chunk_pairs(raw_index)
 
-    {:ok, entries}
+          {entries, _} =
+            Enum.reduce(index_pairs, {%{}, 0}, fn {first, count}, {acc, data_offset} ->
+              new_acc =
+                parse_section(data, data_offset, first, count, w1, w2, w3, entry_size, acc)
+
+              {new_acc, data_offset + max(count, 0) * entry_size}
+            end)
+
+          {:ok, entries}
+        end
+
+      _ ->
+        {:error, :malformed_xref_stream_widths}
+    end
   end
+
+  # count <= 0 (corrupt /Index) must not iterate a descending range.
+  defp parse_section(_data, _off, _first, count, _w1, _w2, _w3, _es, acc) when count <= 0,
+    do: acc
 
   defp parse_section(data, data_offset, first_id, count, w1, w2, w3, entry_size, acc) do
     Enum.reduce(0..(count - 1), acc, fn i, entries ->

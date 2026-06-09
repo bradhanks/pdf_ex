@@ -49,8 +49,10 @@ defmodule PdfEx.XRef.Walker do
           {:error, reason} ->
             # Not an xref stream after all: some producers write a startxref
             # that misses the classic `xref` keyword by a few bytes.
+            # depth + 1: recovery must consume budget or a recovered offset
+            # whose token is still bad recurses forever (fuzz-found).
             case recover_classic_offset(bin, offset) do
-              {:ok, fixed} -> walk(bin, fixed, entries, current_trailer, depth)
+              {:ok, fixed} -> walk(bin, fixed, entries, current_trailer, depth + 1)
               :error -> {:error, reason}
             end
         end
@@ -60,7 +62,7 @@ defmodule PdfEx.XRef.Walker do
 
       _ ->
         case recover_classic_offset(bin, offset) do
-          {:ok, fixed} -> walk(bin, fixed, entries, current_trailer, depth)
+          {:ok, fixed} -> walk(bin, fixed, entries, current_trailer, depth + 1)
           :error -> {:error, :invalid_xref_location}
         end
     end
@@ -75,7 +77,9 @@ defmodule PdfEx.XRef.Walker do
           {:ok, non_neg_integer()} | :error
   def recover_classic_offset(bin, offset) do
     window_start = max(offset - 64, 0)
-    window_len = min(offset - window_start + 4, byte_size(bin) - window_start)
+    # Strictly BEFORE offset: a match at the current position would recurse
+    # without progress when the token there still isn't `xref` (fuzz-found).
+    window_len = min(offset - window_start, byte_size(bin) - window_start)
 
     if window_len <= 0 do
       :error
