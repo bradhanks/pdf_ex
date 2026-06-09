@@ -61,6 +61,46 @@ defmodule PdfEx.Support.PdfFixtures do
     |> PdfBuilder.build()
   end
 
+  @doc """
+  A PDF 1.5 document whose cross-reference is an xref STREAM (no classic
+  table): catalog(1), pages(2), page(3), xref stream object(4).
+  Exercises the :stream xref style end-to-end.
+  """
+  def xref_stream_pdf do
+    header = "%PDF-1.5\n%\xFF\xFF\xFF\xFF\n"
+
+    objects = [
+      {1, "<< /Type /Catalog /Pages 2 0 R >>"},
+      {2, "<< /Type /Pages /Count 1 /Kids [3 0 R] >>"},
+      {3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>"}
+    ]
+
+    {body, offsets} =
+      Enum.reduce(objects, {<<>>, %{}}, fn {id, data}, {bin, off} ->
+        offset = byte_size(header) + byte_size(bin)
+        {bin <> "#{id} 0 obj\n#{data}\nendobj\n", Map.put(off, id, offset)}
+      end)
+
+    xref_offset = byte_size(header) + byte_size(body)
+
+    payload =
+      <<0, 0::32, 65535::16>> <>
+        <<1, offsets[1]::32, 0::16>> <>
+        <<1, offsets[2]::32, 0::16>> <>
+        <<1, offsets[3]::32, 0::16>> <>
+        <<1, xref_offset::32, 0::16>>
+
+    compressed = :zlib.compress(payload)
+
+    dict =
+      "<< /Type /XRef /Size 5 /W [1 4 2] /Index [0 5] /Filter /FlateDecode " <>
+        "/Length #{byte_size(compressed)} /Root 1 0 R >>"
+
+    xref_obj = "4 0 obj\n#{dict}\nstream\n#{compressed}\nendstream\nendobj\n"
+
+    header <> body <> xref_obj <> "startxref\n#{xref_offset}\n%%EOF\n"
+  end
+
   @doc "Ordered MediaBox widths of a doc — the page-order fingerprint."
   def page_widths(doc) do
     {:ok, pages} = PdfEx.pages(doc)
