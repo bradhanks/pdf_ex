@@ -2,6 +2,10 @@ defmodule PdfEx.Resolver do
   @moduledoc """
   Lazily resolves indirect PDF objects using the document's xref map.
 
+  Pending edits win: a `dirty_objects` entry overlays the parsed object, so
+  resolution always reflects the document *as edited* (`{:update, v}` returns
+  `v`; `:free` is a `{:free_object, ref}` error).
+
   Results are NOT cached back into the document struct (it's immutable).
   Callers that need caching should maintain their own cache.
   """
@@ -20,9 +24,18 @@ defmodule PdfEx.Resolver do
   end
 
   defp do_resolve(doc, ref_key, depth) do
-    case Map.get(doc.object_cache, ref_key) do
-      nil -> load(doc, ref_key, depth)
-      cached -> {:ok, cached}
+    case Map.get(doc.dirty_objects, ref_key) do
+      {:update, value} ->
+        {:ok, value}
+
+      :free ->
+        {:error, {:free_object, ref_key}}
+
+      nil ->
+        case Map.get(doc.object_cache, ref_key) do
+          nil -> load(doc, ref_key, depth)
+          cached -> {:ok, cached}
+        end
     end
   end
 
