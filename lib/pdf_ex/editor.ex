@@ -211,12 +211,36 @@ defmodule PdfEx.Editor do
       |> Enum.uniq()
       |> Enum.reject(&(&1 == root_ref))
 
+    # Pages about to lose their intermediate ancestors must carry the
+    # attributes they inherited from them. walk_pages resolves inheritance
+    # in the same document order as walk_refs entries.
+    resolved_by_ref =
+      case PdfEx.pages(doc) do
+        {:ok, pages} -> Map.new(pages, fn p -> {p.id, p} end)
+        _ -> %{}
+      end
+
     base = Map.put(doc.dirty_objects, root_ref, {:update, new_root})
     base = Enum.reduce(intermediates, base, &Map.put(&2, &1, :free))
 
     Enum.reduce(entries, base, fn %{ref: ref}, acc ->
       {:ok, page} = Resolver.resolve(doc, ref)
-      Map.put(acc, ref, {:update, Map.put(page, :Parent, to_reference(root_ref))})
+
+      new_page =
+        page
+        |> materialize_inherited(resolved_by_ref[ref])
+        |> Map.put(:Parent, to_reference(root_ref))
+
+      Map.put(acc, ref, {:update, new_page})
     end)
+  end
+
+  defp materialize_inherited(page_dict, nil), do: page_dict
+
+  defp materialize_inherited(page_dict, resolved) do
+    page_dict
+    |> Map.put_new(:MediaBox, resolved.mediabox)
+    |> Map.put_new(:Resources, resolved.resources)
+    |> Map.put_new(:Rotate, resolved.rotate)
   end
 end

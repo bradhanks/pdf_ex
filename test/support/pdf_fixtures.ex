@@ -62,6 +62,28 @@ defmodule PdfEx.Support.PdfFixtures do
   end
 
   @doc """
+  Nested tree where pages 4/5 INHERIT MediaBox (width 150) and Resources
+  from the inner /Pages node — they carry neither themselves. Page 6 owns
+  its MediaBox (width 103). Exercises inherited-attribute materialization
+  when reorder flattens the tree and frees the inner node.
+  """
+  def nested_inherited do
+    PdfBuilder.new()
+    |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+    |> PdfBuilder.add_object("<< /Type /Pages /Count 3 /Kids [3 0 R 6 0 R] >>")
+    |> PdfBuilder.add_object(
+      "<< /Type /Pages /Parent 2 0 R /Count 2 /Kids [4 0 R 5 0 R] " <>
+        "/MediaBox [0 0 150 792] /Resources << >> >>"
+    )
+    |> PdfBuilder.add_object("<< /Type /Page /Parent 3 0 R >>")
+    |> PdfBuilder.add_object("<< /Type /Page /Parent 3 0 R >>")
+    |> PdfBuilder.add_object(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 103 792] /Resources << >> >>"
+    )
+    |> PdfBuilder.build()
+  end
+
+  @doc """
   A PDF 1.5 document whose cross-reference is an xref STREAM (no classic
   table): catalog(1), pages(2), page(3), xref stream object(4).
   Exercises the :stream xref style end-to-end.

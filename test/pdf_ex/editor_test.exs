@@ -153,6 +153,22 @@ defmodule PdfEx.EditorTest do
       assert page4[:Parent] == %PdfEx.COS.Reference{id: 2, gen: 0}
     end
 
+    test "flatten materializes attributes inherited from freed intermediate nodes" do
+      {:ok, doc} = PdfEx.open(PdfFixtures.nested_inherited())
+      assert PdfFixtures.page_widths(doc) == [150, 150, 103]
+
+      {:ok, doc2} = Editor.reorder_pages(doc, [3, 2, 1])
+      {:ok, reopened} = PdfEx.open(Serializer.serialize(doc2, []))
+
+      # Pages 4/5 inherited width 150 from the (now freed) inner node — the
+      # flatten must have copied MediaBox/Resources onto the page dicts.
+      assert PdfFixtures.page_widths(reopened) == [103, 150, 150]
+
+      {:ok, page4} = Resolver.resolve(reopened, {4, 0})
+      assert page4[:MediaBox] == [0, 0, 150, 792]
+      assert page4[:Resources] == %{}
+    end
+
     test "invalid permutation errors" do
       {:ok, doc} = PdfEx.open(PdfFixtures.flat_three_page())
 
