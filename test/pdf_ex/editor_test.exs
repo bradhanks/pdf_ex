@@ -63,4 +63,67 @@ defmodule PdfEx.EditorTest do
                Editor.delete_page(doc, 4)
     end
   end
+
+  describe "insert_page/3" do
+    test "insert at front: count 4, order correct, /Parent set" do
+      {:ok, doc} = PdfEx.open(PdfFixtures.flat_three_page())
+      {doc, page_ref} = stage_new_page(doc, 104)
+
+      {:ok, doc2} = Editor.insert_page(doc, 1, page_ref)
+      {:ok, reopened} = PdfEx.open(Serializer.serialize(doc2, []))
+
+      assert {:ok, 4} = PdfEx.page_count(reopened)
+      assert PdfFixtures.page_widths(reopened) == [104, 101, 102, 103]
+
+      {:ok, new_page} = Resolver.resolve(reopened, page_ref)
+      assert new_page[:Parent] == %PdfEx.COS.Reference{id: 2, gen: 0}
+    end
+
+    test "append at count+1" do
+      {:ok, doc} = PdfEx.open(PdfFixtures.flat_three_page())
+      {doc, page_ref} = stage_new_page(doc, 104)
+
+      {:ok, doc2} = Editor.insert_page(doc, 4, page_ref)
+      {:ok, reopened} = PdfEx.open(Serializer.serialize(doc2, []))
+      assert PdfFixtures.page_widths(reopened) == [101, 102, 103, 104]
+    end
+
+    test "nested tree: insertion before page 1 updates inner and root /Count" do
+      {:ok, doc} = PdfEx.open(PdfFixtures.nested_three_page())
+      {doc, page_ref} = stage_new_page(doc, 104)
+
+      {:ok, doc2} = Editor.insert_page(doc, 1, page_ref)
+      {:ok, reopened} = PdfEx.open(Serializer.serialize(doc2, []))
+
+      {:ok, inner} = Resolver.resolve(reopened, {3, 0})
+      {:ok, root} = Resolver.resolve(reopened, {2, 0})
+      assert inner[:Count] == 3
+      assert root[:Count] == 4
+      assert PdfFixtures.page_widths(reopened) == [104, 101, 102, 103]
+    end
+
+    test "index out of range errors" do
+      {:ok, doc} = PdfEx.open(PdfFixtures.flat_three_page())
+      {doc, page_ref} = stage_new_page(doc, 104)
+
+      assert {:error, %PdfEx.Error{reason: :page_index_out_of_range}} =
+               Editor.insert_page(doc, 6, page_ref)
+    end
+
+    test "ref that is not a /Page errors" do
+      {:ok, doc} = PdfEx.open(PdfFixtures.flat_three_page())
+
+      assert {:error, %PdfEx.Error{reason: :not_a_page}} =
+               Editor.insert_page(doc, 1, {2, 0})
+    end
+  end
+
+  # Stage a brand-new page object in dirty_objects, then insert its ref.
+  defp stage_new_page(doc, width) do
+    new_id = doc.trailer[:Size]
+
+    page = %{Type: :Page, MediaBox: [0, 0, width, 792], Resources: %{}}
+    doc = %{doc | dirty_objects: Map.put(doc.dirty_objects, {new_id, 0}, {:update, page})}
+    {doc, {new_id, 0}}
+  end
 end
