@@ -59,6 +59,9 @@ defmodule PdfEx.Filter do
   defp normalize_to_list(list) when is_list(list), do: list
   defp normalize_to_list(single), do: [single]
 
-  defp normalize_parms(parms) when is_map(parms), do: parms
+  # Indirect (%Reference{}) DecodeParms are not resolved here — that would
+  # require threading the Document through every decode call. They are rare
+  # in practice; treat them (and any other non-dict) as "no parameters".
+  defp normalize_parms(parms) when is_map(parms) and not is_struct(parms), do: parms
   defp normalize_parms(_), do: nil
 end

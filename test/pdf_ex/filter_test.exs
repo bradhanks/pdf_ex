@@ -37,6 +37,24 @@ defmodule PdfEx.FilterTest do
       assert {:ok, "hello"} = Filter.decode(stream(dict, compressed))
     end
 
+    test "chained filters apply in order" do
+      double = :zlib.compress(:zlib.compress("hello"))
+      dict = %{Filter: [:FlateDecode, :FlateDecode]}
+      assert {:ok, "hello"} = Filter.decode(stream(dict, double))
+    end
+
+    test "chain stops at the first unsupported filter" do
+      compressed = :zlib.compress("hello")
+      dict = %{Filter: [:FlateDecode, :DCTDecode]}
+      assert {:error, {:unsupported_filter, _}} = Filter.decode(stream(dict, compressed))
+    end
+
+    test "indirect DecodeParms reference is treated as no parameters" do
+      compressed = :zlib.compress("hello")
+      dict = %{Filter: :FlateDecode, DecodeParms: %PdfEx.COS.Reference{id: 5, gen: 0}}
+      assert {:ok, "hello"} = Filter.decode(stream(dict, compressed))
+    end
+
     test "unsupported filter is an error, not a crash" do
       assert {:error, {:unsupported_filter, _}} =
                Filter.decode(stream(%{Filter: :DCTDecode}, "jpeg-bytes"))

@@ -21,9 +21,18 @@ defmodule PdfEx.Filter.Predictor do
              is_integer(columns) and columns > 0 do
     bpp = if is_integer(colors), do: max(1, colors), else: 1
     row_bytes = columns * bpp
-    stride = row_bytes + 1
-    empty_prior = :binary.copy(<<0>>, row_bytes)
-    reconstruct_rows(data, stride, bpp, row_bytes, [], empty_prior)
+
+    # Bound BEFORE allocating the prior-row buffer: with hostile huge
+    # Columns/Colors, row_bytes is an allocation bomb. When no complete
+    # row fits in the data the decoded payload is empty (same result the
+    # row loop's base case would produce).
+    if byte_size(data) < row_bytes + 1 do
+      <<>>
+    else
+      stride = row_bytes + 1
+      empty_prior = :binary.copy(<<0>>, row_bytes)
+      reconstruct_rows(data, stride, bpp, row_bytes, [], empty_prior)
+    end
   end
 
   def decode(data, _predictor, _columns, _colors), do: data

@@ -247,9 +247,70 @@ defmodule PdfEx.COS.Parser do
   # ---------------------------------------------------------------------------
   # Atom-safe name interning (CLAUDE.md §3)
   # ---------------------------------------------------------------------------
-  # Any name the engine ever inspects exists as an atom literal in compiled
-  # code, so to_existing_atom succeeds for exactly the names we care about.
+  # Interning requires the target atoms to be REGISTERED in the atom table,
+  # not merely present in some .beam's literal pool: modules load lazily, so
+  # a literal inside a not-yet-loaded module (e.g. PdfEx.Filter's :Filter)
+  # does not exist when the first document is parsed. The canonical list
+  # below lives in THIS module — loaded by definition before any intern call —
+  # which makes the invariant structural instead of load-order luck.
+  # (Found the hard way: the first parse in a fresh VM left /Filter as a
+  # binary key, silently skipping xref-stream decompression.)
   # Hostile/unknown names never intern: values become %Name{}, keys stay binary.
+
+  @known_names [
+    # Document structure
+    :Catalog,
+    :Contents,
+    :Count,
+    :CropBox,
+    :Encrypt,
+    :ID,
+    :Info,
+    :Kids,
+    :MediaBox,
+    :ObjStm,
+    :Page,
+    :Pages,
+    :Parent,
+    :Prev,
+    :Resources,
+    :Root,
+    :Rotate,
+    :Size,
+    :Type,
+    # Streams and filters
+    :Colors,
+    :Columns,
+    :DecodeParms,
+    :DP,
+    :F,
+    :Filter,
+    :First,
+    :FlateDecode,
+    :Index,
+    :Length,
+    :N,
+    :Predictor,
+    :W,
+    :XRef,
+    # Fonts and encodings
+    :BaseEncoding,
+    :Differences,
+    :Encoding,
+    :Font,
+    :MacRomanEncoding,
+    :StandardEncoding,
+    :ToUnicode,
+    :WinAnsiEncoding
+  ]
+
+  @doc """
+  Every PDF name the engine inspects as an atom, registered at module load.
+  When new code looks up a new dict key or matches a new name value, add it
+  here — a literal elsewhere only registers when its module happens to load.
+  """
+  @spec known_names() :: [atom()]
+  def known_names, do: @known_names
 
   defp intern_name_value(name) do
     String.to_existing_atom(name)

@@ -28,6 +28,15 @@ defmodule PdfEx.Filter.PredictorSafetyTest do
     assert Predictor.decode(<<0, 1, 2, 3>>, 12, 1, :hostile) == with_default
   end
 
+  test "huge Columns is bounded before allocation (allocation bomb guard)" do
+    # row_bytes would be ~10^15 zeros; must return instantly with no big alloc
+    assert Predictor.decode(<<0, 1, 2, 3>>, 12, 1_000_000_000_000_000, 1) == <<>>
+  end
+
+  test "huge Colors is bounded before allocation (allocation bomb guard)" do
+    assert Predictor.decode(<<0, 1, 2, 3>>, 12, 1, 1_000_000_000_000_000) == <<>>
+  end
+
   test "FlateDecode with hostile DecodeParms returns ok, not a crash" do
     compressed = :zlib.compress(<<1, 2, 3, 4>>)
     parms = %{Predictor: 12, Columns: -3, Colors: 1}
