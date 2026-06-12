@@ -18,7 +18,14 @@ defmodule PdfEx.Serializer do
     do: doc.source
 
   defp do_serialize(%Document{} = doc, _opts) do
-    source = doc.source
+    # The update body must begin on a fresh line; sources commonly end at the
+    # final byte of %%EOF with no EOL. All appended offsets are computed
+    # against the padded prefix.
+    source =
+      if String.ends_with?(doc.source, ["\n", "\r"]),
+        do: doc.source,
+        else: doc.source <> "\n"
+
     start = byte_size(source)
 
     {objects_bin, offsets} =
@@ -36,7 +43,12 @@ defmodule PdfEx.Serializer do
         end
       end)
 
-    original_size = doc.trailer[:Size] || 0
+    # A hostile trailer can carry a non-integer /Size; treat it as absent.
+    original_size =
+      case doc.trailer[:Size] do
+        s when is_integer(s) and s >= 0 -> s
+        _ -> 0
+      end
 
     highest_dirty_id =
       doc.dirty_objects |> Map.keys() |> Enum.map(fn {id, _g} -> id end) |> Enum.max()

@@ -57,11 +57,18 @@ defmodule PdfEx do
   def page_count(%Document{} = doc) do
     root_ref = doc.trailer[:Root]
 
+    # Hostile files can point /Root or /Pages at scalars or streams; the
+    # plain-map guards keep the Access calls from raising.
     with %Reference{id: id, gen: gen} <- root_ref,
-         {:ok, catalog} <- Resolver.resolve(doc, {id, gen}),
+         {:ok, catalog} when is_map(catalog) and not is_struct(catalog) <-
+           Resolver.resolve(doc, {id, gen}),
          %Reference{id: pid, gen: pgen} <- catalog[:Pages],
-         {:ok, pages} <- Resolver.resolve(doc, {pid, pgen}) do
-      {:ok, pages[:Count] || 0}
+         {:ok, pages} when is_map(pages) and not is_struct(pages) <-
+           Resolver.resolve(doc, {pid, pgen}) do
+      case pages[:Count] do
+        count when is_integer(count) and count >= 0 -> {:ok, count}
+        _ -> {:ok, 0}
+      end
     else
       _ -> {:error, Error.new(:cannot_determine_page_count)}
     end

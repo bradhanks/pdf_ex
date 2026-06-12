@@ -43,7 +43,12 @@ defmodule PdfEx.XRef.StreamParser do
           {:error, :malformed_xref_stream_widths}
         else
           entry_size = w1 + w2 + w3
-          index_pairs = chunk_pairs(raw_index)
+
+          # Non-integer /Index values (corrupt or hostile) cannot index entries.
+          index_pairs =
+            raw_index
+            |> chunk_pairs()
+            |> Enum.filter(fn {first, count} -> is_integer(first) and is_integer(count) end)
 
           {entries, _} =
             Enum.reduce(index_pairs, {%{}, 0}, fn {first, count}, {acc, data_offset} ->
@@ -66,16 +71,20 @@ defmodule PdfEx.XRef.StreamParser do
     do: acc
 
   defp parse_section(data, data_offset, first_id, count, w1, w2, w3, entry_size, acc) do
-    Enum.reduce(0..(count - 1), acc, fn i, entries ->
-      byte_pos = data_offset + i * entry_size
+    # A hostile /Size or /Index count must not drive the loop past the
+    # actual payload: clamp to the entries the data can hold.
+    available = max(byte_size(data) - data_offset, 0)
+    count = min(count, div(available, entry_size))
 
-      if byte_pos + entry_size <= byte_size(data) do
+    if count <= 0 do
+      acc
+    else
+      Enum.reduce(0..(count - 1), acc, fn i, entries ->
+        byte_pos = data_offset + i * entry_size
         {{obj_id, gen}, entry} = parse_entry(data, byte_pos, first_id + i, w1, w2, w3)
         Map.put(entries, {obj_id, gen}, entry)
-      else
-        entries
-      end
-    end)
+      end)
+    end
   end
 
   defp parse_entry(data, byte_pos, obj_id, w1, w2, w3) do

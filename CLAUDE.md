@@ -14,7 +14,7 @@ Reference for development commands, code style, and the architectural philosophy
 * **Static Analysis:** `mix dialyzer`
 
 ## 2. Core Architectural Philosophy
-`pdf_ex` is a **pure-Elixir, zero-dependency, lossless PDF surgery engine** conforming to the invariant `serialize(parse(f)) === f` when unmutated.
+`pdf_ex` is a **pure-Elixir, lossless PDF surgery engine** (sole runtime dependency: `:telemetry`) conforming to the invariant `serialize(parse(f)) === f` when unmutated.
 
 * **Lazy Dual-AST:** Untouched PDF objects are zero-copy binary references (`{:verbatim, offset, length}`). Only touched objects materialize into structural COS ASTs. Page content streams parse into token-level operator lists; edits patch specific token spans without regenerating untouched graphics state or resource commands.
 * **Refc Binary Guard:** Copy small, long-lived terms sliced from large source binaries with `:binary.copy/1` (`PdfEx.Binary.safe_copy/1`) to avoid pinning the whole source and leaking memory.

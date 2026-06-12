@@ -18,7 +18,8 @@ defmodule PdfEx.XRef.Builder do
     header <> Enum.map_join(chunk, "", &render_entry/1)
   end
 
-  defp render_entry({{_id, gen}, :free}), do: entry_line(0, gen + 1, "f")
+  # Gen 65535 marks an object never to be reused (§7.5.4): clamp, don't grow.
+  defp render_entry({{_id, gen}, :free}), do: entry_line(0, min(gen + 1, 65535), "f")
 
   defp render_entry({{_id, gen}, offset}) when is_integer(offset),
     do: entry_line(offset, gen, "n")

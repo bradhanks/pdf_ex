@@ -30,6 +30,8 @@ defmodule PdfEx.XRef.StreamBuilder do
     %Stream{dictionary: dict, raw_bytes: compressed}
   end
 
-  defp pack({{_id, gen}, :free}), do: <<0, 0::32, gen + 1::16>>
+  # Gen 65535 marks an object never to be reused (§7.5.4); without the clamp
+  # the 16-bit field wraps 65536 -> 0, advertising the dead slot as reusable.
+  defp pack({{_id, gen}, :free}), do: <<0, 0::32, min(gen + 1, 65535)::16>>
   defp pack({{_id, gen}, offset}) when is_integer(offset), do: <<1, offset::32, gen::16>>
 end

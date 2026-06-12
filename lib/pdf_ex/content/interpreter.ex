@@ -165,7 +165,7 @@ defmodule PdfEx.Content.Interpreter do
         {:ok, state}
 
       {:ok, :array_open, next} ->
-        {array, after_array} = collect_array(bin, next, [])
+        {array, after_array} = collect_array(bin, next, [], 0)
         new_state = %{state | operand_stack: [array | state.operand_stack]}
         run_loop(bin, after_array, new_state)
 
@@ -190,24 +190,31 @@ defmodule PdfEx.Content.Interpreter do
     end
   end
 
-  defp collect_array(bin, offset, acc) do
+  # Content-stream arrays are flat in practice (TJ arrays are depth 1);
+  # deeper hostile nesting is flattened rather than recursed into.
+  @max_array_depth 128
+
+  defp collect_array(bin, offset, acc, depth) do
     case Lexer.tokenize_next(bin, offset) do
       {:ok, :array_close, next} ->
         {Enum.reverse(acc), next}
 
+      {:ok, :array_open, next} when depth < @max_array_depth ->
+        {nested, after_nested} = collect_array(bin, next, [], depth + 1)
+        collect_array(bin, after_nested, [nested | acc], depth)
+
       {:ok, :array_open, next} ->
-        {nested, after_nested} = collect_array(bin, next, [])
-        collect_array(bin, after_nested, [nested | acc])
+        collect_array(bin, next, acc, depth)
 
       {:ok, token, next} ->
-        collect_array(bin, next, [token | acc])
+        collect_array(bin, next, [token | acc], depth)
 
       :eof ->
         {Enum.reverse(acc), offset}
 
       {:error, _} ->
         if offset + 1 < byte_size(bin) do
-          collect_array(bin, offset + 1, acc)
+          collect_array(bin, offset + 1, acc, depth)
         else
           {Enum.reverse(acc), offset}
         end

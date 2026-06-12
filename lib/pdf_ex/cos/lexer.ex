@@ -309,7 +309,7 @@ defmodule PdfEx.COS.Lexer do
 
   defp parse_number(word, offset) do
     if String.contains?(word, ".") do
-      case Float.parse(word) do
+      case Float.parse(normalize_real(word)) do
         {f, ""} -> {:ok, {:number, f}, offset}
         _ -> {:ok, {:keyword, safe_keyword(word)}, offset}
       end
@@ -326,6 +326,16 @@ defmodule PdfEx.COS.Lexer do
       end
     end
   end
+
+  # ISO 32000-1 §7.3.3 reals like ".5", "4.", "-.002", "+.5" are legal but
+  # rejected by Float.parse; pad them to a form it accepts.
+  defp normalize_real("+" <> rest), do: normalize_real(rest)
+  defp normalize_real("." <> _ = word), do: pad_trailing_dot("0" <> word)
+  defp normalize_real("-." <> rest), do: pad_trailing_dot("-0." <> rest)
+  defp normalize_real(word), do: pad_trailing_dot(word)
+
+  defp pad_trailing_dot(word),
+    do: if(String.ends_with?(word, "."), do: word <> "0", else: word)
 
   # Known operators/keywords exist as atom literals in consuming modules;
   # unknown words stay binary so hostile input cannot grow the atom table.

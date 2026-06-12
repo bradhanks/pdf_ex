@@ -21,7 +21,13 @@ defmodule PdfEx.COS.Serializer do
   def serialize_val(a) when is_atom(a), do: "/" <> Atom.to_string(a)
 
   def serialize_val(i) when is_integer(i), do: Integer.to_string(i)
-  def serialize_val(f) when is_float(f), do: :erlang.float_to_binary(f, [:compact, decimals: 6])
+
+  # float_to_binary with decimals: raises badarg once the fixed-point
+  # rendering overflows its buffer (~1e249); fall back to the integral form.
+  def serialize_val(f) when is_float(f) and abs(f) < 1.0e240,
+    do: :erlang.float_to_binary(f, [:compact, decimals: 6])
+
+  def serialize_val(f) when is_float(f), do: Integer.to_string(trunc(f)) <> ".0"
 
   def serialize_val(m) when is_map(m) do
     inner = Enum.map_join(m, " ", fn {k, v} -> "/#{k} #{serialize_val(v)}" end)

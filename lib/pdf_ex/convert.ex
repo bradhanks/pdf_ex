@@ -106,11 +106,27 @@ defmodule PdfEx.Convert do
         |> Enum.reverse()
         |> Enum.find(&(&1.operator in @positioning_ops))
         |> case do
-          nil -> {:error, Error.new(:unpatchable, "no Td/TD/Tm precedes this span")}
-          pos_op -> {:ok, pos_op}
+          nil ->
+            {:error, Error.new(:unpatchable, "no Td/TD/Tm precedes this span")}
+
+          pos_op ->
+            # Operand shape comes straight from the untrusted content stream;
+            # render_patched pattern-matches it, so reject bad arity here.
+            if valid_positioning_operands?(pos_op),
+              do: {:ok, pos_op},
+              else: {:error, Error.new(:unpatchable, "malformed positioning operands")}
         end
     end
   end
+
+  defp valid_positioning_operands?(%{operator: op, operands: [{:number, _}, {:number, _}]})
+       when op in [:Td, :TD],
+       do: true
+
+  defp valid_positioning_operands?(%{operator: :Tm, operands: operands}),
+    do: length(operands) == 6 and Enum.all?(operands, &match?({:number, _}, &1))
+
+  defp valid_positioning_operands?(_), do: false
 
   defp render_patched(%{operator: op, operands: operands}, dx, dy) when op in [:Td, :TD] do
     [{:number, tx}, {:number, ty}] = operands
@@ -171,9 +187,8 @@ defmodule PdfEx.Convert do
 
   defp fmt(n) when is_integer(n), do: Integer.to_string(n)
 
-  defp fmt(n) when is_float(n) do
-    if n == Float.round(n), do: Integer.to_string(trunc(n)), else: Float.to_string(n)
-  end
+  # fmt_num never emits scientific notation; Float.to_string does.
+  defp fmt(n) when is_float(n), do: fmt_num(n)
 
   defp escape(text) do
     text

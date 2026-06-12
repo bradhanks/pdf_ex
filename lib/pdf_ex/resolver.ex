@@ -54,10 +54,10 @@ defmodule PdfEx.Resolver do
     end
   end
 
-  defp load_from_offset(doc, {_id, _gen}, offset, _depth) do
+  defp load_from_offset(doc, {_id, _gen}, offset, depth) do
     case Parser.parse_indirect_object(doc.source, offset) do
       {:ok, {_obj_num, _gen_num, value}, _next} ->
-        {:ok, maybe_resolve_length(value, doc)}
+        {:ok, maybe_resolve_length(value, doc, depth)}
 
       {:error, reason} ->
         {:error, reason}
@@ -76,11 +76,13 @@ defmodule PdfEx.Resolver do
     end
   end
 
-  # If a stream's /Length is an indirect reference, resolve it now
-  defp maybe_resolve_length(%Stream{dictionary: dict} = stream, doc) do
+  # If a stream's /Length is an indirect reference, resolve it now.
+  # The caller's depth carries through: a /Length cycle must trip
+  # @max_resolve_depth, not restart the counter.
+  defp maybe_resolve_length(%Stream{dictionary: dict} = stream, doc, depth) do
     case dict[:Length] do
       %PdfEx.COS.Reference{id: id, gen: gen} ->
-        case do_resolve(doc, {id, gen}, 0) do
+        case do_resolve(doc, {id, gen}, depth + 1) do
           {:ok, len} when is_integer(len) ->
             resolved_dict = Map.put(dict, :Length, len)
 
@@ -100,5 +102,5 @@ defmodule PdfEx.Resolver do
     end
   end
 
-  defp maybe_resolve_length(value, _doc), do: value
+  defp maybe_resolve_length(value, _doc, _depth), do: value
 end

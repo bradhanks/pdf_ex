@@ -33,7 +33,8 @@ defmodule PdfEx.PageTree do
     root_ref = doc.trailer[:Root]
 
     with %Reference{id: id, gen: gen} <- root_ref,
-         {:ok, catalog} <- Resolver.resolve(doc, {id, gen}),
+         {:ok, catalog} when is_map(catalog) and not is_struct(catalog) <-
+           Resolver.resolve(doc, {id, gen}),
          %Reference{id: pid, gen: pgen} <- catalog[:Pages],
          {:ok, pages_root} <- Resolver.resolve(doc, {pid, pgen}) do
       pages = walk_node(doc, pages_root, %{id: {pid, pgen}}, %{}, 0)
@@ -65,7 +66,8 @@ defmodule PdfEx.PageTree do
           {:ok, Document.ref_key()} | {:error, :cannot_walk_page_tree}
   def root_pages_ref(%Document{} = doc) do
     with %Reference{id: id, gen: gen} <- doc.trailer[:Root],
-         {:ok, catalog} <- Resolver.resolve(doc, {id, gen}),
+         {:ok, catalog} when is_map(catalog) and not is_struct(catalog) <-
+           Resolver.resolve(doc, {id, gen}),
          %Reference{id: pid, gen: pgen} <- catalog[:Pages] do
       {:ok, {pid, pgen}}
     else
@@ -75,7 +77,7 @@ defmodule PdfEx.PageTree do
 
   defp collect_refs(_doc, _node, _ancestors, depth) when depth >= @max_depth, do: []
 
-  defp collect_refs(doc, node, ancestors, depth) when is_map(node) do
+  defp collect_refs(doc, node, ancestors, depth) when is_map(node) and not is_struct(node) do
     case node[:Type] do
       :Pages ->
         Enum.flat_map(node[:Kids] || [], fn
@@ -111,7 +113,7 @@ defmodule PdfEx.PageTree do
     []
   end
 
-  defp walk_node(doc, node, ref, inherited, depth) when is_map(node) do
+  defp walk_node(doc, node, ref, inherited, depth) when is_map(node) and not is_struct(node) do
     inherited = update_inherited(doc, node, inherited)
 
     case node[:Type] do
