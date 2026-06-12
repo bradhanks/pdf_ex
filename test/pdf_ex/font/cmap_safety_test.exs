@@ -50,6 +50,37 @@ defmodule PdfEx.Font.CMapSafetyTest do
     assert map_size(map) <= 65_536
   end
 
+  # An odd digit count is legal in PDF hex strings (the final digit is
+  # implicitly padded with 0) and previously crashed Base.decode16!/1.
+  test "odd-length destination hex in bfchar does not crash" do
+    cmap = """
+    begincmap
+    1 beginbfchar
+    <01> <F>
+    endbfchar
+    endcmap
+    """
+
+    map = CMap.parse(cmap)
+    # <F> pads to <F0>; a lone 0xF0 byte is not valid UTF-16, so the raw
+    # byte falls through — the contract is simply: parse, never raise.
+    assert is_map(map)
+    assert Map.has_key?(map, 0x01)
+  end
+
+  test "odd-length destination hex in bfrange does not crash" do
+    cmap = """
+    begincmap
+    1 beginbfrange
+    <1> <3> <041>
+    endbfrange
+    endcmap
+    """
+
+    map = CMap.parse(cmap)
+    assert is_map(map)
+  end
+
   test "two-byte decode of a surrogate codepoint yields replacement char" do
     decoder = Decoder.build_decoder(%{0xFFFF => "x"}, nil)
     # Force two-byte mode via a >255 key; 0xD800 has no mapping -> raw encode.

@@ -7,8 +7,10 @@ defmodule PdfEx.XRef.Walker do
   alias PdfEx.COS.Lexer
   alias PdfEx.XRef.{Table, StreamParser}
 
+  # Error reasons propagate verbatim from Table.parse / StreamParser.parse /
+  # the COS parser, which emit both bare atoms and {atom, detail} tuples.
   @spec build_xref_map(binary(), non_neg_integer()) ::
-          {:ok, map(), map()} | {:error, atom()}
+          {:ok, map(), map()} | {:error, atom() | tuple()}
   def build_xref_map(bin, startxref_offset) do
     walk(bin, startxref_offset, %{}, nil, 0)
   end
@@ -111,6 +113,4 @@ defmodule PdfEx.XRef.Walker do
       _ -> nil
     end
   end
-
-  defp get_prev(_), do: nil
 end

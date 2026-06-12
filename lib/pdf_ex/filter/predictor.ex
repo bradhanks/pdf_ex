@@ -8,11 +8,18 @@ defmodule PdfEx.Filter.Predictor do
 
   import Bitwise
 
-  @spec decode(binary(), integer(), integer(), integer()) :: binary()
-  def decode(data, predictor, _columns, _colors) when predictor <= 1, do: data
+  # Predictor/Columns/Colors arrive from an untrusted DecodeParms dict, so
+  # they may be any COS value. Anything that isn't a usable positive-integer
+  # configuration falls through to the passthrough clause — never raise.
+  @spec decode(binary(), term(), term(), term()) :: binary()
+  def decode(data, predictor, _columns, _colors)
+      when is_integer(predictor) and predictor <= 1,
+      do: data
 
-  def decode(data, predictor, columns, colors) when predictor >= 10 do
-    bpp = max(1, colors)
+  def decode(data, predictor, columns, colors)
+      when is_integer(predictor) and predictor >= 10 and
+             is_integer(columns) and columns > 0 do
+    bpp = if is_integer(colors), do: max(1, colors), else: 1
     row_bytes = columns * bpp
     stride = row_bytes + 1
     empty_prior = :binary.copy(<<0>>, row_bytes)

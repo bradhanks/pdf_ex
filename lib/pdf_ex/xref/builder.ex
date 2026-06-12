@@ -29,15 +29,18 @@ defmodule PdfEx.XRef.Builder do
     o <> " " <> g <> " " <> type <> " \n"
   end
 
-  defp chunk_contiguous([], acc), do: Enum.reverse(acc)
+  # Chunks accumulate newest-first so extending a run and reading its previous
+  # entry are both O(1); everything is re-reversed once at the end.
+  defp chunk_contiguous([], acc),
+    do: acc |> Enum.map(&Enum.reverse/1) |> Enum.reverse()
+
   defp chunk_contiguous([h | t], []), do: chunk_contiguous(t, [[h]])
 
-  defp chunk_contiguous([h | t], [current | rest]) do
-    {{prev_id, prev_gen}, _} = List.last(current)
+  defp chunk_contiguous([h | t], [[{{prev_id, prev_gen}, _} | _] = current | rest]) do
     {{id, gen}, _} = h
 
     if id == prev_id + 1 and gen == prev_gen do
-      chunk_contiguous(t, [current ++ [h] | rest])
+      chunk_contiguous(t, [[h | current] | rest])
     else
       chunk_contiguous(t, [[h], current | rest])
     end

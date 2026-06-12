@@ -12,7 +12,9 @@ defmodule PdfEx.COS.Parser do
 
   alias PdfEx.COS.{Lexer, Name, Reference, Stream}
 
-  @type parse_result :: {:ok, any(), non_neg_integer()} | {:error, atom()}
+  # Errors are a bare atom or {atom, detail} — e.g. {:unexpected_token, tok}.
+  @type error_reason :: atom() | tuple()
+  @type parse_result :: {:ok, any(), non_neg_integer()} | {:error, error_reason()}
 
   # Generous limit: spec-conforming PDFs rarely exceed 5–10 levels; 512 stops
   # adversarial inputs while being invisible to real documents.
@@ -34,7 +36,7 @@ defmodule PdfEx.COS.Parser do
   """
   @spec parse_indirect_object(binary(), non_neg_integer()) ::
           {:ok, {non_neg_integer(), non_neg_integer(), any()}, non_neg_integer()}
-          | {:error, atom()}
+          | {:error, error_reason()}
   def parse_indirect_object(bin, offset) do
     with {:ok, {:number, obj_num}, next1} when is_integer(obj_num) <-
            Lexer.tokenize_next(bin, offset),

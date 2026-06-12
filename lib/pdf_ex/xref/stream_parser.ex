@@ -11,7 +11,7 @@ defmodule PdfEx.XRef.StreamParser do
   alias PdfEx.Filter.FlateDecode
 
   @spec parse(binary(), non_neg_integer()) ::
-          {:ok, map(), map()} | {:error, atom()}
+          {:ok, map(), map()} | {:error, Parser.error_reason()}
   def parse(bin, offset) do
     with {:ok, {_obj_num, _gen_num, %Stream{dictionary: dict, raw_bytes: raw}}, _next} <-
            Parser.parse_indirect_object(bin, offset),

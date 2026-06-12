@@ -160,7 +160,6 @@ defmodule PdfEx.Convert do
       {:ok, "<!DOCTYPE html>\n<html><body>\n" <> body <> "\n</body></html>"}
     else
       {:error, %Error{} = e} -> {:error, e}
-      {:error, reason} -> {:error, Error.new(:cannot_render_html, inspect(reason))}
     end
   end
 

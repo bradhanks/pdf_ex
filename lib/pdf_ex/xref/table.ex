@@ -19,7 +19,7 @@ defmodule PdfEx.XRef.Table do
   @entry_fixed 18
 
   @spec parse(binary(), non_neg_integer()) ::
-          {:ok, map(), map(), non_neg_integer()} | {:error, atom()}
+          {:ok, map(), map(), non_neg_integer()} | {:error, PdfEx.COS.Parser.error_reason()}
   def parse(bin, offset) do
     with {:ok, {:keyword, :xref}, next1} <- Lexer.tokenize_next(bin, offset),
          {:ok, entries, trailer_offset} <- parse_sections(bin, next1, %{}),

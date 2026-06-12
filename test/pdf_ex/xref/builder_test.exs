@@ -21,6 +21,18 @@ defmodule PdfEx.XRef.BuilderTest do
     assert out == "xref\n7 1\n0000000000 00001 f \n"
   end
 
+  test "a long contiguous run stays a single ordered subsection" do
+    offsets = Map.new(1..500, fn id -> {{id, 0}, id * 10} end)
+    out = Builder.build_classic_table(offsets)
+
+    assert String.starts_with?(out, "xref\n1 500\n")
+    # 20 bytes per entry; exactly one subsection header
+    assert byte_size(out) == byte_size("xref\n1 500\n") + 500 * 20
+    # First and last entries appear in id order
+    assert String.contains?(out, "0000000010 00000 n \n")
+    assert String.ends_with?(out, "0000005000 00000 n \n")
+  end
+
   test "every entry line is exactly 20 bytes" do
     out = Builder.build_classic_table(%{{42, 0} => 100})
     entry = "0000000100 00000 n \n"

@@ -59,12 +59,20 @@ defmodule PdfEx.Font.CMap do
   defp encode_codepoint(cp) when cp in 0..0xD7FF or cp in 0xE000..0x10FFFF, do: <<cp::utf8>>
   defp encode_codepoint(_), do: "�"
 
+  # PDF hex strings may have an odd digit count — the final digit is
+  # implicitly padded with 0 (ISO 32000 §7.3.4.3). Hostile CMaps hit this.
   defp decode_utf16_hex(hex) do
-    bytes = Base.decode16!(String.upcase(hex))
+    padded = if rem(byte_size(hex), 2) == 1, do: hex <> "0", else: hex
 
-    case :unicode.characters_to_binary(bytes, {:utf16, :big}, :utf8) do
-      utf8 when is_binary(utf8) -> utf8
-      _ -> bytes
+    case Base.decode16(padded, case: :mixed) do
+      {:ok, bytes} ->
+        case :unicode.characters_to_binary(bytes, {:utf16, :big}, :utf8) do
+          utf8 when is_binary(utf8) -> utf8
+          _ -> bytes
+        end
+
+      :error ->
+        ""
     end
   end
 end

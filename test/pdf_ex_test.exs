@@ -207,7 +207,7 @@ defmodule PdfExTest do
 
     test "returns error for out-of-range page number" do
       {:ok, doc} = PdfEx.open(single_page_pdf())
-      assert {:error, {:page_out_of_range, 99}} = PdfEx.extract_text(doc, 99)
+      assert {:error, %PdfEx.Error{reason: :page_out_of_range}} = PdfEx.extract_text(doc, 99)
     end
   end
 end

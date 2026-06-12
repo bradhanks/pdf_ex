@@ -54,7 +54,7 @@ defmodule PdfEx do
     end
   end
 
-  @spec page_count(Document.t()) :: {:ok, non_neg_integer()} | {:error, any()}
+  @spec page_count(Document.t()) :: {:ok, non_neg_integer()} | {:error, Error.t()}
   def page_count(%Document{} = doc) do
     root_ref = doc.trailer[:Root]
 
@@ -64,16 +64,19 @@ defmodule PdfEx do
          {:ok, pages} <- Resolver.resolve(doc, {pid, pgen}) do
       {:ok, pages[:Count] || 0}
     else
-      _ -> {:error, :cannot_determine_page_count}
+      _ -> {:error, Error.new(:cannot_determine_page_count)}
     end
   end
 
-  @spec pages(Document.t()) :: {:ok, [PageTree.Page.t()]} | {:error, any()}
+  @spec pages(Document.t()) :: {:ok, [PageTree.Page.t()]} | {:error, Error.t()}
   def pages(%Document{} = doc) do
-    PageTree.walk_pages(doc)
+    case PageTree.walk_pages(doc) do
+      {:ok, page_list} -> {:ok, page_list}
+      {:error, reason} when is_atom(reason) -> {:error, Error.new(reason)}
+    end
   end
 
-  @spec extract_text(Document.t()) :: {:ok, String.t()} | {:error, any()}
+  @spec extract_text(Document.t()) :: {:ok, String.t()} | {:error, Error.t()}
   def extract_text(%Document{} = doc) do
     case pages(doc) do
       {:ok, page_list} ->
@@ -90,14 +93,17 @@ defmodule PdfEx do
     end
   end
 
-  @spec extract_text(Document.t(), pos_integer()) :: {:ok, String.t()} | {:error, any()}
+  @spec extract_text(Document.t(), pos_integer()) :: {:ok, String.t()} | {:error, Error.t()}
   def extract_text(%Document{} = doc, page_number)
       when is_integer(page_number) and page_number >= 1 do
     case pages(doc) do
       {:ok, page_list} ->
         case Enum.at(page_list, page_number - 1) do
-          nil -> {:error, {:page_out_of_range, page_number}}
-          page -> {:ok, extract_page_text(doc, page)}
+          nil ->
+            {:error, Error.new(:page_out_of_range, "page #{page_number} does not exist")}
+
+          page ->
+            {:ok, extract_page_text(doc, page)}
         end
 
       {:error, reason} ->
