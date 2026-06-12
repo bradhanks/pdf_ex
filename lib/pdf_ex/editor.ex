@@ -35,7 +35,7 @@ defmodule PdfEx.Editor do
         |> bump_counts(doc, higher, -1)
         |> Map.put(page_ref, :free)
 
-      {:ok, %{doc | dirty_objects: dirty}}
+      {:ok, Document.commit_dirty(doc, dirty)}
     end
   end
 
@@ -67,7 +67,7 @@ defmodule PdfEx.Editor do
         |> bump_counts(doc, higher, +1)
         |> Map.put(page_ref, {:update, new_page})
 
-      {:ok, %{doc | dirty_objects: dirty}}
+      {:ok, Document.commit_dirty(doc, dirty)}
     end
   end
 
@@ -99,7 +99,7 @@ defmodule PdfEx.Editor do
           flatten_under_root(doc, root_node, root_ref, entries, ordered_refs)
         end
 
-      {:ok, %{doc | dirty_objects: dirty}}
+      {:ok, Document.commit_dirty(doc, dirty)}
     end
   end
 
@@ -215,7 +215,7 @@ defmodule PdfEx.Editor do
     # attributes they inherited from them. walk_pages resolves inheritance
     # in the same document order as walk_refs entries.
     resolved_by_ref =
-      case PdfEx.pages(doc) do
+      case PageTree.walk_pages(doc) do
         {:ok, pages} -> Map.new(pages, fn p -> {p.id, p} end)
         _ -> %{}
       end

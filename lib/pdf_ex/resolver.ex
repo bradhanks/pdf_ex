@@ -10,9 +10,8 @@ defmodule PdfEx.Resolver do
   Callers that need caching should maintain their own cache.
   """
 
-  alias PdfEx.{Document, ObjectStream}
+  alias PdfEx.{Document, Filter, ObjectStream}
   alias PdfEx.COS.{Parser, Stream}
-  alias PdfEx.Filter.FlateDecode
 
   @max_resolve_depth 32
 
@@ -68,8 +67,7 @@ defmodule PdfEx.Resolver do
   defp load_from_stream(doc, stream_id, index, depth) do
     with {:ok, stream_obj} <- do_resolve(doc, {stream_id, 0}, depth + 1),
          %Stream{} = stream <- stream_obj,
-         {:ok, decompressed} <-
-           FlateDecode.decode(stream.raw_bytes, stream.dictionary[:DecodeParms]),
+         {:ok, decompressed} <- Filter.decode(stream),
          {:ok, value} <- ObjectStream.unpack_object(decompressed, index, stream.dictionary) do
       {:ok, value}
     else

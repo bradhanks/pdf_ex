@@ -9,8 +9,8 @@ defmodule PdfEx.Content.Interpreter do
   """
 
   alias PdfEx.COS.{Lexer, Reference}
+  alias PdfEx.Filter
   alias PdfEx.Font.{CMap, Decoder}
-  alias PdfEx.Filter.FlateDecode
   alias PdfEx.Model.Glyph
 
   defmodule TextFragment do
@@ -123,9 +123,8 @@ defmodule PdfEx.Content.Interpreter do
     case font_dict[:ToUnicode] do
       %Reference{id: id, gen: gen} ->
         case PdfEx.Resolver.resolve(doc, {id, gen}) do
-          {:ok, %PdfEx.COS.Stream{dictionary: dict, raw_bytes: bytes}} ->
-            decompressed = safe_decompress(bytes, dict)
-            CMap.parse(decompressed)
+          {:ok, %PdfEx.COS.Stream{} = stream} ->
+            CMap.parse(Filter.decode_lenient(stream))
 
           _ ->
             %{}
@@ -149,21 +148,6 @@ defmodule PdfEx.Content.Interpreter do
 
       _ ->
         nil
-    end
-  end
-
-  defp safe_decompress(bytes, dict) do
-    filter = dict[:Filter] || dict[:F]
-
-    case filter do
-      :FlateDecode ->
-        case FlateDecode.decode(bytes, dict[:DecodeParms] || dict[:DP]) do
-          {:ok, data} -> data
-          _ -> bytes
-        end
-
-      _ ->
-        bytes
     end
   end
 

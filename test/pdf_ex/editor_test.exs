@@ -26,6 +26,16 @@ defmodule PdfEx.EditorTest do
       assert reopened.xref_map[{4, 1}] == :free
     end
 
+    test "any edit drops memoized glyph projections (stale-UID guard)" do
+      {:ok, doc} = PdfEx.open(PdfFixtures.flat_three_page())
+      {:ok, indexed} = PdfEx.Glyphs.index(doc)
+      assert indexed.glyphs != nil
+
+      {:ok, edited} = Editor.delete_page(indexed, 2)
+      assert edited.glyphs == nil
+      assert edited.uid_index == nil
+    end
+
     test "non-page-tree objects are byte-preserved after delete" do
       bytes = PdfFixtures.flat_three_page()
       {:ok, doc} = PdfEx.open(bytes)

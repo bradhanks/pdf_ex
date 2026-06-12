@@ -32,4 +32,16 @@ defmodule PdfEx.Document do
             dirty_objects: %{},
             glyphs: nil,
             uid_index: nil
+
+  @doc """
+  Installs a new dirty overlay and drops the derived projections
+  (`glyphs`, `uid_index`) — any object change can invalidate them.
+
+  Every dirty-object write must go through here; updating `dirty_objects`
+  with plain struct-update syntax leaves stale projections behind.
+  """
+  @spec commit_dirty(t(), %{ref_key() => dirty_entry()}) :: t()
+  def commit_dirty(%__MODULE__{} = doc, dirty) when is_map(dirty) do
+    %{doc | dirty_objects: dirty, glyphs: nil, uid_index: nil}
+  end
 end

@@ -5,7 +5,7 @@ defmodule PdfEx.Convert do
   y_pdf - font_size`. Semantic mode is Tier 2.
   """
 
-  alias PdfEx.{Document, Error, Glyphs, Resolver}
+  alias PdfEx.{Document, Error, Glyphs, PageTree, Resolver}
   alias PdfEx.Content.Tokens
   alias PdfEx.COS.Stream
 
@@ -72,8 +72,7 @@ defmodule PdfEx.Convert do
       }
 
       dirty = Map.put(doc.dirty_objects, contents_ref, {:update, new_stream})
-      # Positions changed: drop the memoized projection so it rebuilds lazily.
-      {:ok, %{doc | dirty_objects: dirty, glyphs: nil, uid_index: nil}}
+      {:ok, Document.commit_dirty(doc, dirty)}
     end
   end
 
@@ -137,7 +136,7 @@ defmodule PdfEx.Convert do
 
   defp visual_html(doc) do
     with {:ok, indexed} <- Glyphs.index(doc),
-         {:ok, pages} <- PdfEx.pages(indexed) do
+         {:ok, pages} <- PageTree.walk_pages(indexed) do
       body =
         Enum.map_join(pages, "\n", fn page ->
           height = mediabox_height(page.mediabox)
@@ -160,6 +159,7 @@ defmodule PdfEx.Convert do
       {:ok, "<!DOCTYPE html>\n<html><body>\n" <> body <> "\n</body></html>"}
     else
       {:error, %Error{} = e} -> {:error, e}
+      {:error, reason} when is_atom(reason) -> {:error, Error.new(reason)}
     end
   end
 

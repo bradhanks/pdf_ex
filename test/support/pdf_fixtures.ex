@@ -88,7 +88,9 @@ defmodule PdfEx.Support.PdfFixtures do
   table): catalog(1), pages(2), page(3), xref stream object(4).
   Exercises the :stream xref style end-to-end.
   """
-  def xref_stream_pdf do
+  def xref_stream_pdf(payload_form \\ :compressed)
+
+  def xref_stream_pdf(payload_form) do
     header = "%PDF-1.5\n%\xFF\xFF\xFF\xFF\n"
 
     objects = [
@@ -112,13 +114,17 @@ defmodule PdfEx.Support.PdfFixtures do
         <<1, offsets[3]::32, 0::16>> <>
         <<1, xref_offset::32, 0::16>>
 
-    compressed = :zlib.compress(payload)
+    {stream_bytes, filter_entry} =
+      case payload_form do
+        :compressed -> {:zlib.compress(payload), "/Filter /FlateDecode "}
+        :uncompressed -> {payload, ""}
+      end
 
     dict =
-      "<< /Type /XRef /Size 5 /W [1 4 2] /Index [0 5] /Filter /FlateDecode " <>
-        "/Length #{byte_size(compressed)} /Root 1 0 R >>"
+      "<< /Type /XRef /Size 5 /W [1 4 2] /Index [0 5] " <>
+        filter_entry <> "/Length #{byte_size(stream_bytes)} /Root 1 0 R >>"
 
-    xref_obj = "4 0 obj\n#{dict}\nstream\n#{compressed}\nendstream\nendobj\n"
+    xref_obj = "4 0 obj\n#{dict}\nstream\n#{stream_bytes}\nendstream\nendobj\n"
 
     header <> body <> xref_obj <> "startxref\n#{xref_offset}\n%%EOF\n"
   end

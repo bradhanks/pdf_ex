@@ -1,0 +1,64 @@
+defmodule PdfEx.FilterTest do
+  use ExUnit.Case, async: true
+  alias PdfEx.COS.Stream
+  alias PdfEx.Filter
+
+  defp stream(dict, bytes), do: %Stream{dictionary: dict, raw_bytes: bytes}
+
+  describe "decode/1" do
+    test "no filter: raw bytes pass through" do
+      assert {:ok, "raw"} = Filter.decode(stream(%{}, "raw"))
+    end
+
+    test "single FlateDecode name" do
+      compressed = :zlib.compress("hello")
+      assert {:ok, "hello"} = Filter.decode(stream(%{Filter: :FlateDecode}, compressed))
+    end
+
+    test "F abbreviation is honored" do
+      compressed = :zlib.compress("hello")
+      assert {:ok, "hello"} = Filter.decode(stream(%{F: :FlateDecode}, compressed))
+    end
+
+    test "array form [/FlateDecode] decodes" do
+      compressed = :zlib.compress("hello")
+      assert {:ok, "hello"} = Filter.decode(stream(%{Filter: [:FlateDecode]}, compressed))
+    end
+
+    test "DecodeParms array runs out before filters without crashing" do
+      compressed = :zlib.compress("hello")
+      dict = %{Filter: [:FlateDecode], DecodeParms: []}
+      assert {:ok, "hello"} = Filter.decode(stream(dict, compressed))
+    end
+
+    test "null DecodeParms entry is treated as no parameters" do
+      compressed = :zlib.compress("hello")
+      dict = %{Filter: [:FlateDecode], DecodeParms: [:null]}
+      assert {:ok, "hello"} = Filter.decode(stream(dict, compressed))
+    end
+
+    test "unsupported filter is an error, not a crash" do
+      assert {:error, {:unsupported_filter, _}} =
+               Filter.decode(stream(%{Filter: :DCTDecode}, "jpeg-bytes"))
+    end
+
+    test "corrupt flate data is an error" do
+      assert {:error, _} = Filter.decode(stream(%{Filter: :FlateDecode}, "not-zlib"))
+    end
+  end
+
+  describe "decode_lenient/1" do
+    test "falls back to raw bytes on unsupported filter" do
+      assert Filter.decode_lenient(stream(%{Filter: :DCTDecode}, "jpeg")) == "jpeg"
+    end
+
+    test "falls back to raw bytes on corrupt data" do
+      assert Filter.decode_lenient(stream(%{Filter: :FlateDecode}, "junk")) == "junk"
+    end
+
+    test "decodes when possible" do
+      compressed = :zlib.compress("ok")
+      assert Filter.decode_lenient(stream(%{Filter: :FlateDecode}, compressed)) == "ok"
+    end
+  end
+end

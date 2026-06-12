@@ -11,3 +11,4 @@ erl_crash.dump
 
 # local-only real-PDF corpus
 /test/fixtures/corpus/*.pdf
+.DS_Store

@@ -8,15 +8,15 @@ defmodule PdfEx.XRef.StreamParser do
   """
 
   alias PdfEx.COS.{Parser, Stream}
-  alias PdfEx.Filter.FlateDecode
+  alias PdfEx.Filter
 
   @spec parse(binary(), non_neg_integer()) ::
           {:ok, map(), map()} | {:error, Parser.error_reason()}
   def parse(bin, offset) do
-    with {:ok, {_obj_num, _gen_num, %Stream{dictionary: dict, raw_bytes: raw}}, _next} <-
+    with {:ok, {_obj_num, _gen_num, %Stream{dictionary: dict} = stream}, _next} <-
            Parser.parse_indirect_object(bin, offset),
          :ok <- verify_type(dict),
-         {:ok, decompressed} <- FlateDecode.decode(raw, Map.get(dict, :DecodeParms)),
+         {:ok, decompressed} <- Filter.decode(stream),
          {:ok, entries} <- decode_entries(decompressed, dict) do
       {:ok, entries, dict}
     else

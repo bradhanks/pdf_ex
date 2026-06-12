@@ -9,16 +9,15 @@ defmodule PdfEx.Glyphs do
   page is indexed in Phase 3 (documented limitation).
   """
 
-  alias PdfEx.{Document, Error, Resolver}
+  alias PdfEx.{Document, Error, Filter, PageTree, Resolver}
   alias PdfEx.Content.Interpreter
   alias PdfEx.COS.{Reference, Stream}
-  alias PdfEx.Filter.FlateDecode
 
   @spec index(Document.t()) :: {:ok, Document.t()} | {:error, Error.t()}
   def index(%Document{glyphs: g, uid_index: u} = doc) when g != nil and u != nil, do: {:ok, doc}
 
   def index(%Document{} = doc) do
-    case PdfEx.pages(doc) do
+    case PageTree.walk_pages(doc) do
       {:ok, pages} ->
         {glyphs, uid_index} =
           Enum.reduce(pages, {%{}, %{}}, fn page, {gacc, uacc} ->
@@ -73,26 +72,9 @@ defmodule PdfEx.Glyphs do
   @spec content_bytes(Document.t(), Document.ref_key()) :: {:ok, binary()} | {:error, any()}
   def content_bytes(doc, ref) do
     case Resolver.resolve(doc, ref) do
-      {:ok, %Stream{dictionary: dict, raw_bytes: bytes}} ->
-        case dict[:Filter] || dict[:F] do
-          :FlateDecode ->
-            case FlateDecode.decode(bytes, dict[:DecodeParms] || dict[:DP]) do
-              {:ok, data} -> {:ok, data}
-              _ -> {:ok, bytes}
-            end
-
-          nil ->
-            {:ok, bytes}
-
-          _ ->
-            {:ok, bytes}
-        end
-
-      {:ok, _} ->
-        {:error, :not_a_stream}
-
-      {:error, reason} ->
-        {:error, reason}
+      {:ok, %Stream{} = stream} -> {:ok, Filter.decode_lenient(stream)}
+      {:ok, _} -> {:error, :not_a_stream}
+      {:error, reason} -> {:error, reason}
     end
   end
 end

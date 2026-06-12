@@ -11,6 +11,16 @@ defmodule PdfEx.XrefStreamE2eTest do
     assert {:ok, %{Type: :Catalog}} = Resolver.resolve(doc, {1, 0})
   end
 
+  # An xref stream with no /Filter is legal (ISO 32000 §7.5.8); previously
+  # the parser unconditionally Flate-decoded it and failed.
+  test "opens an uncompressed xref-stream document (no /Filter)" do
+    {:ok, doc} = PdfEx.open(PdfFixtures.xref_stream_pdf(:uncompressed))
+
+    assert doc.xref_style == :stream
+    assert {:ok, 1} = PdfEx.page_count(doc)
+    assert {:ok, %{Type: :Catalog}} = Resolver.resolve(doc, {1, 0})
+  end
+
   test "incremental update appends an xref STREAM section (fix D, end-to-end)" do
     bytes = PdfFixtures.xref_stream_pdf()
     {:ok, doc} = PdfEx.open(bytes)

@@ -11,12 +11,11 @@ defmodule PdfEx do
       iex> {:ok, text} = PdfEx.extract_text(doc)
   """
 
-  alias PdfEx.{Document, Error}
+  alias PdfEx.{Document, Error, Filter}
   alias PdfEx.XRef.{Bootstrap, Walker}
   alias PdfEx.{PageTree, Resolver}
   alias PdfEx.COS.{Lexer, Reference, Stream}
   alias PdfEx.Content.{Interpreter, Layout}
-  alias PdfEx.Filter.FlateDecode
 
   @spec open(binary()) :: {:ok, Document.t()} | {:error, Error.t()}
   def open(data) when is_binary(data) do
@@ -121,11 +120,8 @@ defmodule PdfEx do
       |> Enum.flat_map(fn
         %Reference{id: id, gen: gen} ->
           case Resolver.resolve(doc, {id, gen}) do
-            {:ok, %Stream{dictionary: dict, raw_bytes: bytes}} ->
-              [decompress_stream(bytes, dict)]
-
-            _ ->
-              []
+            {:ok, %Stream{} = stream} -> [Filter.decode_lenient(stream)]
+            _ -> []
           end
 
         _ ->
@@ -135,24 +131,6 @@ defmodule PdfEx do
 
     fragments = Interpreter.interpret(content_bytes, doc, page.resources)
     Layout.reconstruct(fragments)
-  end
-
-  defp decompress_stream(bytes, dict) do
-    filter = dict[:Filter] || dict[:F]
-
-    case filter do
-      :FlateDecode ->
-        case FlateDecode.decode(bytes, dict[:DecodeParms] || dict[:DP]) do
-          {:ok, data} -> data
-          _ -> bytes
-        end
-
-      nil ->
-        bytes
-
-      _ ->
-        bytes
-    end
   end
 
   # Classic xref tables begin with the `xref` keyword; PDF 1.5+ xref streams
