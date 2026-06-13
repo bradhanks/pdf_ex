@@ -3,7 +3,7 @@
 **Feature:** pdf_ex_idm_architecture (Tier 2)
 **Parent spec:** `docs/superpowers/specs/2026-06-07-pdf-ex-idm-architecture-design.md` (§4, constraint E)
 **Decomposition:** `docs/superpowers/specs/tier-2/2026-06-09-tier2-decomposition.md`
-**Status:** REVIEWED — iteration 2 (2026-06-12): D5/Q1/Q2/Q3 resolved, ready for planning
+**Status:** IMPLEMENTED (2026-06-12) — `replace_text/3` round-trips on single-byte fonts; real `/Widths` metrics drive glyph positions everywhere; CID fonts rejected; corpus green (268 tests, dialyzer 0). Plan: `docs/superpowers/plans/2026-06-12-phase-t2.1-content-text-editing.md`.
 **Baseline:** Tier 1 + hardening + foundation audit at `b3d3bcb` (247 tests; corpus + fuzz green, dialyzer 0)
 
 ## Scope boundary
