@@ -17,7 +17,7 @@ from the same base both keep their intent. The technical core is a
 **stable address space** that survives the seq-based UID renumbering a text
 edit causes. See `docs/superpowers/specs/tier-3/phase-t3.1/`.
 
-## Phase T3.2 — Opt-in full re-serialization (`PdfEx.Serializer`, `mode: :full`) — DEFERRED
+## Phase T3.2 — Opt-in full re-serialization (`PdfEx.Serializer`, `mode: :full`) — IMPLEMENTED (2026-06-13)
 
 Parent spec §8: "Opt-in full re-serialization (linearization), explicitly not
 byte-lossless." A serializer mode that walks all live objects, renumbers them,

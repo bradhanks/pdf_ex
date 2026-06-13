@@ -3,7 +3,7 @@
 **Feature:** pdf_ex_idm_architecture (Tier 3)
 **Parent spec:** `docs/superpowers/specs/2026-06-07-pdf-ex-idm-architecture-design.md` (§7, §8)
 **Decomposition:** `docs/superpowers/specs/tier-3/2026-06-13-tier3-decomposition.md`
-**Status:** REVIEWED — ready for planning (2026-06-13)
+**Status:** IMPLEMENTED (2026-06-13) — `serialize(doc, mode: :full)` rewrites a single clean revision (renumbered, refs rewritten, ObjStm/XRef dropped, classic xref, no /Prev); semantic round-trip + dirty-fold + xref-stream-source tests pass; default incremental untouched. 310 tests + corpus + dialyzer 0. Plan: `docs/superpowers/plans/2026-06-13-phase-t3.2-full-reserialization.md`.
 **Baseline:** T3.1 at `e052632` (304 tests; corpus + dialyzer 0)
 
 ## Scope boundary
