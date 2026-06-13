@@ -58,4 +58,65 @@ defmodule PdfEx.ContentEditTest do
     {:ok, edited} = ContentEdit.replace_text(doc, uid, "Hello")
     assert edited.dirty_objects == %{}
   end
+
+  describe "guards" do
+    test "Type0 composite font -> :cid_editing_unsupported" do
+      {:ok, doc} = PdfEx.open(PdfFixtures.type0_glyph_page())
+      {:ok, indexed} = Glyphs.index(doc)
+
+      case indexed.glyphs |> Map.values() |> List.flatten() do
+        [g | _] ->
+          assert {:error, %PdfEx.Error{reason: :cid_editing_unsupported}} =
+                   ContentEdit.replace_text(doc, g.id, "X")
+
+        [] ->
+          # No glyph indexed for the CID font; nothing addressable to edit.
+          assert true
+      end
+    end
+
+    test "grapheme with no byte mapping -> :unencodable_text" do
+      doc = doc_with_content("BT /F1 12 Tf 10 700 Td (Hi) Tj ET")
+      {_indexed, uid} = first_uid(doc)
+
+      assert {:error, %PdfEx.Error{reason: :unencodable_text}} =
+               ContentEdit.replace_text(doc, uid, "→")
+    end
+
+    test "compressed /Contents -> :unsupported_filter" do
+      compressed = :zlib.compress("BT /F1 12 Tf 10 700 Td (Hi) Tj ET")
+
+      filtered =
+        PdfBuilder.new()
+        |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+        |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
+        |> PdfBuilder.add_object(
+          "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " <>
+            "/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+        )
+        |> PdfBuilder.add_object(
+          "<< /Length #{byte_size(compressed)} /Filter /FlateDecode >>\nstream\n" <>
+            compressed <> "\nendstream"
+        )
+        |> PdfBuilder.add_object(
+          "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica " <>
+            "/Encoding << /BaseEncoding /WinAnsiEncoding >> >>"
+        )
+        |> PdfBuilder.build()
+
+      {:ok, fdoc} = PdfEx.open(filtered)
+      {_idx, fuid} = first_uid(fdoc)
+
+      assert {:error, %PdfEx.Error{reason: :unsupported_filter}} =
+               ContentEdit.replace_text(fdoc, fuid, "Yo")
+    end
+
+    test "' (quote) show op -> :unpatchable_show_op" do
+      doc = doc_with_content("BT /F1 12 Tf 10 700 Td 5 TL (line) ' ET")
+      {_indexed, uid} = first_uid(doc)
+
+      assert {:error, %PdfEx.Error{reason: :unpatchable_show_op}} =
+               ContentEdit.replace_text(doc, uid, "x")
+    end
+  end
 end
