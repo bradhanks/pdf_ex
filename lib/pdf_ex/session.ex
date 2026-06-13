@@ -29,6 +29,13 @@ defmodule PdfEx.Session do
   @spec apply_op(doc_id(), Op.t()) :: {:ok, Op.t()} | {:error, PdfEx.Error.t()}
   def apply_op(doc_id, op), do: DocumentSessionServer.apply_operation(doc_id, op)
 
+  @spec submit_op(doc_id(), PdfEx.OT.Pending.t()) ::
+          {:ok, Op.t() | :noop, non_neg_integer()} | {:error, PdfEx.Error.t()}
+  def submit_op(doc_id, pending), do: DocumentSessionServer.submit(doc_id, pending)
+
+  @spec version(doc_id()) :: non_neg_integer()
+  def version(doc_id), do: DocumentSessionServer.version(doc_id)
+
   @spec fetch(doc_id()) :: {:ok, Document.t()} | {:error, :no_session}
   def fetch(doc_id) do
     case :ets.lookup(CacheOwner.table(), doc_id) do
