@@ -74,6 +74,48 @@ defmodule PdfEx.OT do
     end
   end
 
+  @doc """
+  Transforms `b` to apply after the already-applied concurrent `a` (same base).
+  Returns `:noop` when `b`'s intent is subsumed. See the spec's locked matrix.
+  """
+  @spec transform(Pending.t(), Pending.t()) :: {:ok, Pending.t()} | :noop
+  def transform(%Pending{} = b, %Pending{} = a) do
+    if run_key(a) == run_key(b), do: same_run(b, a), else: {:ok, b}
+  end
+
+  @spec transform_against(Pending.t(), [Pending.t()]) :: {:ok, Pending.t()} | :noop
+  def transform_against(%Pending{} = pending, applied) when is_list(applied) do
+    Enum.reduce_while(applied, {:ok, pending}, fn a, {:ok, p} ->
+      case transform(p, a) do
+        :noop -> {:halt, :noop}
+        {:ok, p2} -> {:cont, {:ok, p2}}
+      end
+    end)
+  end
+
+  defp run_key(%Pending{addr: %Addr{contents_ref: c, op_index: o}}), do: {c, o}
+
+  # a = :update (whole-run rewrite) subsumes any same-run b.
+  defp same_run(_b, %Pending{kind: :update}), do: :noop
+
+  # a = :delete
+  defp same_run(%Pending{kind: :update} = b, %Pending{kind: :delete}), do: {:ok, b}
+
+  defp same_run(%Pending{kind: kind} = b, %Pending{kind: :delete} = a)
+       when kind in [:delete, :move] do
+    cond do
+      b.addr.glyph_idx == a.addr.glyph_idx -> :noop
+      b.addr.glyph_idx > a.addr.glyph_idx -> {:ok, dec_idx(b)}
+      true -> {:ok, b}
+    end
+  end
+
+  # a = :move (position only; no count/idx change) — keep b (LWW for same glyph).
+  defp same_run(b, %Pending{kind: :move}), do: {:ok, b}
+
+  defp dec_idx(%Pending{addr: addr} = p),
+    do: %{p | addr: %{addr | glyph_idx: addr.glyph_idx - 1}}
+
   defp decompose(%Op.MoveGlyph{uid: u, x: x, y: y}), do: {u, :move, %{x: x, y: y}}
   defp decompose(%Op.UpdateText{uid: u, text: t}), do: {u, :update, %{text: t}}
   defp decompose(%Op.DeleteGlyph{uid: u}), do: {u, :delete, %{}}
