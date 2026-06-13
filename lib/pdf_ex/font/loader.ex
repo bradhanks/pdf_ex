@@ -11,9 +11,15 @@ defmodule PdfEx.Font.Loader do
 
   alias PdfEx.{Document, Filter, Resolver}
   alias PdfEx.COS.{Reference, Stream}
-  alias PdfEx.Font.{CMap, Decoder, Metrics}
+  alias PdfEx.Font.{CIDMetrics, CMap, Decoder, Metrics}
 
-  @type loaded :: %{dict: map(), decoder: Decoder.decoder(), metrics: Metrics.t() | nil}
+  @type loaded :: %{
+          dict: map(),
+          decoder: Decoder.decoder(),
+          metrics: Metrics.t() | nil,
+          cid_metrics: CIDMetrics.t() | nil,
+          cid: boolean()
+        }
 
   @spec load(Document.t(), Reference.t() | map()) :: {:ok, loaded()} | :error
   def load(%Document{} = doc, %Reference{id: id, gen: gen}) do
@@ -24,18 +30,55 @@ defmodule PdfEx.Font.Loader do
   end
 
   def load(%Document{} = doc, dict) when is_map(dict) and not is_struct(dict) do
-    decoder = Decoder.build_decoder(load_to_unicode(doc, dict), load_encoding(doc, dict))
+    to_unicode = load_to_unicode(doc, dict)
+    encoding = load_encoding(doc, dict)
+    cid = identity_h_type0?(dict) and to_unicode != %{}
 
-    metrics =
-      case Metrics.from_font_dict(doc, dict) do
-        {:ok, m} -> m
-        _ -> nil
+    decoder = Decoder.build_decoder(to_unicode, encoding, two_byte: cid)
+
+    {metrics, cid_metrics} =
+      if cid do
+        {nil, load_cid_metrics(doc, dict)}
+      else
+        m =
+          case Metrics.from_font_dict(doc, dict) do
+            {:ok, m} -> m
+            _ -> nil
+          end
+
+        {m, nil}
       end
 
-    {:ok, %{dict: dict, decoder: decoder, metrics: metrics}}
+    {:ok, %{dict: dict, decoder: decoder, metrics: metrics, cid_metrics: cid_metrics, cid: cid}}
   end
 
   def load(_doc, _other), do: :error
+
+  defp identity_h_type0?(dict), do: dict[:Subtype] == :Type0 and identity_h?(dict[:Encoding])
+
+  defp identity_h?(:"Identity-H"), do: true
+  defp identity_h?("Identity-H"), do: true
+  defp identity_h?(%PdfEx.COS.Name{value: "Identity-H"}), do: true
+  defp identity_h?(_), do: false
+
+  defp load_cid_metrics(doc, dict) do
+    with [first | _] <- deref(doc, dict[:DescendantFonts]),
+         desc when is_map(desc) <- deref(doc, first),
+         {:ok, m} <- CIDMetrics.from_descendant(doc, desc) do
+      m
+    else
+      _ -> nil
+    end
+  end
+
+  defp deref(doc, %Reference{id: id, gen: gen}) do
+    case Resolver.resolve(doc, {id, gen}) do
+      {:ok, v} -> v
+      _ -> nil
+    end
+  end
+
+  defp deref(_doc, v), do: v
 
   defp load_to_unicode(doc, font_dict) do
     case font_dict[:ToUnicode] do

@@ -4,7 +4,12 @@ defmodule PdfEx.Font.CIDMetricsTest do
   alias PdfEx.Support.PdfBuilder
 
   defp doc,
-    do: PdfBuilder.new() |> PdfBuilder.add_object("<< >>") |> PdfBuilder.build() |> PdfEx.open() |> elem(1)
+    do:
+      PdfBuilder.new()
+      |> PdfBuilder.add_object("<< >>")
+      |> PdfBuilder.build()
+      |> PdfEx.open()
+      |> elem(1)
 
   test "parses c [w...] form + /DW default" do
     {:ok, m} = CIDMetrics.from_descendant(doc(), %{W: [65, [500, 600]], DW: 1000})

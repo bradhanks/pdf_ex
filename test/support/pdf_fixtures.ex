@@ -316,4 +316,54 @@ defmodule PdfEx.Support.PdfFixtures do
     )
     |> PdfBuilder.build()
   end
+
+  @doc """
+  Type0 / Identity-H font showing CIDs 0x41 0x42 0x43 ("ABC" via ToUnicode);
+  descendant /W gives CIDs 65..67 widths 500/600/700, /DW 1000.
+  Objects: catalog(1) pages(2) page(3) contents(4) type0(5) cidfont(6) tounicode(7).
+  """
+  def identity_h_abc do
+    cmap =
+      "/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n" <>
+        "1 begincodespacerange <0000> <FFFF> endcodespacerange\n" <>
+        "3 beginbfchar\n<0041> <0041>\n<0042> <0042>\n<0043> <0043>\nendbfchar\n" <>
+        "endcmap CMapName currentdict /CMap defineresource pop end end"
+
+    PdfBuilder.new()
+    |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+    |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
+    |> PdfBuilder.add_object(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " <>
+        "/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+    )
+    |> PdfBuilder.add_stream_object("BT /F1 12 Tf 50 700 Td <004100420043> Tj ET")
+    |> PdfBuilder.add_object(
+      "<< /Type /Font /Subtype /Type0 /BaseFont /F /Encoding /Identity-H " <>
+        "/DescendantFonts [6 0 R] /ToUnicode 7 0 R >>"
+    )
+    |> PdfBuilder.add_object(
+      "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /F " <>
+        "/CIDToGIDMap /Identity /DW 1000 /W [65 [500 600 700]] >>"
+    )
+    |> PdfBuilder.add_stream_object(cmap)
+    |> PdfBuilder.build()
+  end
+
+  @doc "Type0 font with NO /ToUnicode — editing must stay refused."
+  def type0_no_tounicode do
+    PdfBuilder.new()
+    |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+    |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
+    |> PdfBuilder.add_object(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " <>
+        "/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+    )
+    |> PdfBuilder.add_stream_object("BT /F1 12 Tf 50 700 Td <0041> Tj ET")
+    |> PdfBuilder.add_object(
+      "<< /Type /Font /Subtype /Type0 /BaseFont /F /Encoding /Identity-H " <>
+        "/DescendantFonts [6 0 R] >>"
+    )
+    |> PdfBuilder.add_object("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /F /DW 1000 >>")
+    |> PdfBuilder.build()
+  end
 end

@@ -20,7 +20,7 @@ defmodule PdfEx.ContentEdit do
   alias PdfEx.{Document, Error, Glyphs, PageTree, Resolver}
   alias PdfEx.Content.Tokens
   alias PdfEx.COS.{PdfString, Reference, Stream}
-  alias PdfEx.Font.{Decoder, Loader, Metrics}
+  alias PdfEx.Font.{CIDMetrics, Decoder, Loader, Metrics}
 
   # Show ops the interpreter counts in show_op_index (matches Interpreter).
   @show_ops [:Tj, :TJ, :"'", :"\""]
@@ -81,9 +81,8 @@ defmodule PdfEx.ContentEdit do
   defp locate(doc, uid) do
     with {:ok, indexed} <- Glyphs.index(doc),
          {:ok, contents_ref, op_index, glyph} <- lookup(indexed, uid),
-         {:ok, %{dict: font_dict, decoder: decoder, metrics: metrics}} <-
-           font_for(indexed, contents_ref, glyph),
-         :ok <- guard_not_cid(font_dict, decoder),
+         {:ok, loaded} <- font_for(indexed, contents_ref, glyph),
+         :ok <- guard_editable(loaded),
          {:ok, %Stream{dictionary: dict} = stream} <- resolve_stream(indexed, contents_ref),
          :ok <- ensure_uncompressed(dict),
          ops = Tokens.parse_ops(stream.raw_bytes),
@@ -98,27 +97,33 @@ defmodule PdfEx.ContentEdit do
          ops: ops,
          target: target,
          target_pos: target_pos,
-         decoder: decoder,
-         metrics: metrics,
+         decoder: loaded.decoder,
+         enc: strategy(loaded),
          font_size: glyph.font_size
        }}
     end
   end
 
+  defp strategy(%{cid: true} = loaded),
+    do: %{kind: :cid, decoder: loaded.decoder, metrics: loaded.cid_metrics}
+
+  defp strategy(loaded),
+    do: %{kind: :single_byte, decoder: loaded.decoder, metrics: loaded.metrics}
+
   defp do_replace(ctx, new_text) do
-    case Decoder.encode(ctx.decoder, new_text) do
+    case encode(ctx.enc, new_text) do
       {:error, reason} ->
         {:error, Error.new(reason)}
 
       {:ok, new_bytes} ->
-        old_advance = run_advance(ctx.target, ctx.metrics, ctx.font_size)
-        new_advance = string_advance(new_bytes, ctx.metrics, ctx.font_size)
+        old_advance = run_advance(ctx.enc, ctx.target, ctx.font_size)
+        new_advance = advance_sum(ctx.enc, new_bytes, ctx.font_size)
         delta = new_advance - old_advance
 
-        escaped = PdfString.escape(new_bytes)
+        token = emit_token(ctx.enc, new_bytes)
 
         replacement =
-          build_replacement(ctx.target, ctx.ops, ctx.target_pos, escaped, delta, ctx.font_size)
+          build_replacement(ctx.target, ctx.ops, ctx.target_pos, token, delta, ctx.font_size)
 
         bytes = ctx.stream.raw_bytes
         {start, stop} = ctx.target.region
@@ -137,19 +142,39 @@ defmodule PdfEx.ContentEdit do
     end
   end
 
-  # `[(new) K] TJ` when a consecutive show op would drift; else the minimal
-  # form matching the source op. K (glyph-space kern) subtracts exactly the
-  # advance delta, restoring the post-run text matrix.
-  defp build_replacement(target, ops, target_pos, escaped, delta, font_size) do
+  # `[<token> K] TJ` when a consecutive show op would drift; else the minimal
+  # form matching the source op. `token` is the already-wrapped string operand
+  # (`(literal)` or `<hex>`). K (glyph-space kern) subtracts exactly the advance
+  # delta, restoring the post-run text matrix.
+  defp build_replacement(target, ops, target_pos, token, delta, font_size) do
     if delta != 0.0 and font_size != 0.0 and drift_follower?(ops, target_pos) do
       k = delta * 1000.0 / font_size
-      "[(" <> escaped <> ") " <> fmt_num(k) <> "] TJ"
+      "[" <> token <> " " <> fmt_num(k) <> "] TJ"
     else
       case target.operator do
-        :Tj -> "(" <> escaped <> ") Tj"
-        :TJ -> "[(" <> escaped <> ")] TJ"
+        :Tj -> token <> " Tj"
+        :TJ -> "[" <> token <> "] TJ"
       end
     end
+  end
+
+  # Encoding strategy ---------------------------------------------------------
+
+  defp encode(%{kind: :cid, decoder: d}, text), do: Decoder.encode_cid(d, text)
+  defp encode(%{decoder: d}, text), do: Decoder.encode(d, text)
+
+  defp emit_token(%{kind: :cid}, bytes), do: "<" <> Base.encode16(bytes) <> ">"
+  defp emit_token(_single, bytes), do: "(" <> PdfString.escape(bytes) <> ")"
+
+  defp advance_sum(%{kind: :cid, metrics: m}, bytes, fs) do
+    for(<<code::16 <- bytes>>, do: code)
+    |> Enum.reduce(0.0, fn cid, acc -> acc + CIDMetrics.advance_of(m, cid, fs) end)
+  end
+
+  defp advance_sum(%{metrics: m}, bytes, fs) do
+    bytes
+    |> :binary.bin_to_list()
+    |> Enum.reduce(0.0, fn code, acc -> acc + Metrics.advance_of(m, code, fs) end)
   end
 
   defp drift_follower?(ops, target_pos) do
@@ -166,25 +191,19 @@ defmodule PdfEx.ContentEdit do
   # Advance math
   # ---------------------------------------------------------------------------
 
-  defp run_advance(%{operator: :Tj, operands: [{t, s}]}, m, fs)
+  defp run_advance(enc, %{operator: :Tj, operands: [{t, s}]}, fs)
        when t in [:literal_string, :hex_string],
-       do: string_advance(s, m, fs)
+       do: advance_sum(enc, s, fs)
 
-  defp run_advance(%{operator: :TJ, operands: [arr]}, m, fs) when is_list(arr) do
+  defp run_advance(enc, %{operator: :TJ, operands: [arr]}, fs) when is_list(arr) do
     Enum.reduce(arr, 0.0, fn
-      {t, s}, acc when t in [:literal_string, :hex_string] -> acc + string_advance(s, m, fs)
+      {t, s}, acc when t in [:literal_string, :hex_string] -> acc + advance_sum(enc, s, fs)
       {:number, kern}, acc -> acc + -kern / 1000.0 * fs
       _, acc -> acc
     end)
   end
 
-  defp run_advance(_op, _m, _fs), do: 0.0
-
-  defp string_advance(bytes, metrics, font_size) do
-    bytes
-    |> :binary.bin_to_list()
-    |> Enum.reduce(0.0, fn code, acc -> acc + Metrics.advance_of(metrics, code, font_size) end)
-  end
+  defp run_advance(_enc, _op, _fs), do: 0.0
 
   # ---------------------------------------------------------------------------
   # Lookup / resolution
@@ -255,9 +274,11 @@ defmodule PdfEx.ContentEdit do
   # Guards
   # ---------------------------------------------------------------------------
 
-  defp guard_not_cid(font_dict, decoder) do
+  defp guard_editable(%{cid: true}), do: :ok
+
+  defp guard_editable(%{dict: dict, decoder: decoder}) do
     cond do
-      font_dict[:Subtype] == :Type0 -> {:error, Error.new(:cid_editing_unsupported)}
+      dict[:Subtype] == :Type0 -> {:error, Error.new(:cid_editing_unsupported)}
       two_byte_decoder?(decoder) -> {:error, Error.new(:cid_editing_unsupported)}
       true -> :ok
     end
