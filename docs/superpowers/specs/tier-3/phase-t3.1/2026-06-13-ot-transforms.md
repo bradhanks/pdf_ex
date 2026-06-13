@@ -3,7 +3,7 @@
 **Feature:** pdf_ex_idm_architecture (Tier 3)
 **Parent spec:** `docs/superpowers/specs/2026-06-07-pdf-ex-idm-architecture-design.md` (§6, §8)
 **Decomposition:** `docs/superpowers/specs/tier-3/2026-06-13-tier3-decomposition.md`
-**Status:** REVIEWED — ready for planning (2026-06-13)
+**Status:** IMPLEMENTED (2026-06-13) — stable Addr space + transform matrix + `Session.submit_op/2`/`version/1`; concurrent different-run edits both survive order-independently, same-run resolves deterministically (LWW / delete idx-shift); 304 tests + corpus + dialyzer 0. Plan: `docs/superpowers/plans/2026-06-13-phase-t3.1-ot-transforms.md`.
 **Baseline:** Tier 2 at `8095be6` (287 tests; corpus + dialyzer 0)
 
 ## Problem & key insight

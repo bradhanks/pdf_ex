@@ -8,7 +8,7 @@ Four independent capabilities of very unequal size. Built on demand; **T3.1 is
 the one being implemented now** (user-prioritized 2026-06-13). The rest are
 specified at decomposition level and deferred.
 
-## Phase T3.1 — OT transforms for intention-preserving concurrency (`PdfEx.OT`) — **BUILDING NOW**
+## Phase T3.1 — OT transforms for intention-preserving concurrency (`PdfEx.OT`) — **IMPLEMENTED (`8095be6`→ done 2026-06-13)**
 
 Parent spec §8: "OT transforms for intention-preserving concurrency."
 
