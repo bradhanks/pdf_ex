@@ -3,7 +3,7 @@
 **Feature:** pdf_ex_idm_architecture (Tier 3)
 **Parent spec:** `docs/superpowers/specs/2026-06-07-pdf-ex-idm-architecture-design.md` (§8; `PdfEx.Font.Surgery`)
 **Decomposition:** `docs/superpowers/specs/tier-3/2026-06-13-tier3-decomposition.md`
-**Status:** REVIEWED — ready for planning (2026-06-13)
+**Status:** IMPLEMENTED (2026-06-13) — `Surgery.subset_truetype/2` parses the sfnt, computes composite-glyph closure, rebuilds glyf/loca (empty outlines for dropped glyphs), recomputes per-table checksums + head.checkSumAdjustment, passes other tables through; OTTO/garbage refused. Renumbering + CFF + PDF integration deferred (documented). 328 tests + corpus + dialyzer 0. Plan: `docs/superpowers/plans/2026-06-13-phase-t3.4-truetype-subset.md`.
 **Baseline:** T3.3 at `867e6be` (319 tests; corpus + dialyzer 0)
 
 ## Scope boundary

@@ -33,7 +33,7 @@ Parent spec §8: "CID / Identity-H editing." Lift binding constraint E for
 `ContentEdit.replace_text` works on composite fonts. Scope to Identity-H
 (arbitrary embedded CMaps stay refused). Moderate; ~1–2 phases.
 
-## Phase T3.4 — TrueType subset surgery (`PdfEx.Font.Surgery`) — DEFERRED (large)
+## Phase T3.4 — TrueType subset surgery (`PdfEx.Font.Surgery`) — IMPLEMENTED (2026-06-13; glyph-retaining baseline, CFF + renumbering + PDF integration deferred)
 
 Parent spec §8: "TrueType/CFF subset parse + glyph injection." Parse a
 TrueType font program (`head`/`maxp`/`loca`/`glyf`/`cmap`/`hmtx`/`hhea`/`post`)
