@@ -55,6 +55,43 @@ defmodule PdfEx.Font.Decoder do
     end
   end
 
+  @doc """
+  Inverse of `decode/2` for single-byte fonts: maps each UTF-8 grapheme of
+  `text` back to the font byte that decodes to it. Returns
+  `{:error, :unencodable_text}` if any grapheme has no byte (never silently
+  dropped). The reverse map is derived from this decoder's own forward
+  behavior, so `decode(encode(d, g), d) == g` holds by construction.
+  """
+  @spec encode(decoder(), String.t()) :: {:ok, binary()} | {:error, :unencodable_text}
+  def encode(decoder, text) when is_binary(text) do
+    rev = reverse_map(decoder)
+
+    text
+    |> String.graphemes()
+    |> Enum.reduce_while([], fn g, acc ->
+      case Map.fetch(rev, g) do
+        {:ok, byte} -> {:cont, [byte | acc]}
+        :error -> {:halt, :unencodable}
+      end
+    end)
+    |> case do
+      :unencodable -> {:error, :unencodable_text}
+      bytes -> {:ok, :binary.list_to_bin(Enum.reverse(bytes))}
+    end
+  end
+
+  # Decode each single byte through the forward decoder and invert. Keep only
+  # single-grapheme results (drop ligature names like "fi"); on collision the
+  # lowest byte wins, so the map is deterministic.
+  defp reverse_map(decoder) do
+    Enum.reduce(0..255, %{}, fn code, acc ->
+      case String.graphemes(decode(<<code>>, decoder)) do
+        [single] -> Map.update(acc, single, code, fn existing -> min(existing, code) end)
+        _ -> acc
+      end
+    end)
+  end
+
   @spec build_decoder(map() | nil, map() | nil) :: decoder()
   def build_decoder(to_unicode_map, encoding_map) do
     to_unicode = to_unicode_map || %{}
@@ -95,10 +132,16 @@ defmodule PdfEx.Font.Decoder do
   end
 
   defp parse_encoding(%{BaseEncoding: base}) do
-    {:standard, base}
+    {:standard, normalize_base(base)}
   end
 
   defp parse_encoding(_), do: {:standard, :win_ansi}
+
+  # PDF spells the base encoding `:WinAnsiEncoding`; the override table keys on
+  # the internal `:win_ansi`, so an explicitly-WinAnsi font gets the CP1252
+  # upper range just like the default does.
+  defp normalize_base(:WinAnsiEncoding), do: :win_ansi
+  defp normalize_base(other), do: other
 
   defp decode_one_byte(bytes, to_unicode, encoding) do
     bytes
