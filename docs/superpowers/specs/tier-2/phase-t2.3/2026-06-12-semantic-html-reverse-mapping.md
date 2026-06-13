@@ -3,7 +3,7 @@
 **Feature:** pdf_ex_idm_architecture (Tier 2)
 **Parent spec:** `docs/superpowers/specs/2026-06-07-pdf-ex-idm-architecture-design.md` (§5.2–5.3)
 **Decomposition:** `docs/superpowers/specs/tier-2/2026-06-09-tier2-decomposition.md`
-**Status:** REVIEWED — ready for planning (2026-06-12)
+**Status:** IMPLEMENTED (2026-06-13) — semantic mode emits classified `data-uid` blocks; `apply_semantic_mutation/3` diffs an edited block into per-run `Op.UpdateText`s applied descending (UID-stable) and round-trips; 287 tests + corpus + dialyzer 0. Plan: `docs/superpowers/plans/2026-06-12-phase-t2.3-semantic-html-reverse-mapping.md`.
 **Baseline:** T2.2 shipped (279 tests; corpus + dialyzer 0)
 
 ## Scope boundary
