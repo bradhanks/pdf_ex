@@ -15,6 +15,7 @@ defmodule PdfEx.COS.KnownNamesTest do
       Root Pages Page Kids Count Parent MediaBox CropBox Resources Rotate
       Contents Info ID Encrypt
       Font ToUnicode Encoding BaseEncoding Differences
+      Subtype Type0 Widths FirstChar MissingWidth FontDescriptor
     )a
 
     missing = inspected -- Parser.known_names()

@@ -298,9 +298,15 @@ defmodule PdfEx.COS.Parser do
     :Differences,
     :Encoding,
     :Font,
+    :FontDescriptor,
+    :FirstChar,
     :MacRomanEncoding,
+    :MissingWidth,
     :StandardEncoding,
+    :Subtype,
     :ToUnicode,
+    :Type0,
+    :Widths,
     :WinAnsiEncoding
   ]
 
