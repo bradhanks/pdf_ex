@@ -172,7 +172,10 @@ defmodule PdfEx.ContentEdit do
     case doc.uid_index[uid] do
       {:glyph, contents_ref, op_index, _glyph_idx} ->
         glyph = doc.glyphs |> Map.values() |> List.flatten() |> Enum.find(&(&1.id == uid))
-        if glyph, do: {:ok, contents_ref, op_index, glyph}, else: {:error, Error.new(:unknown_uid)}
+
+        if glyph,
+          do: {:ok, contents_ref, op_index, glyph},
+          else: {:error, Error.new(:unknown_uid)}
 
       _ ->
         {:error, Error.new(:unknown_uid)}

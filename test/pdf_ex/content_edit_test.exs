@@ -32,6 +32,17 @@ defmodule PdfEx.ContentEditTest do
     {indexed, g.id}
   end
 
+  # x-position of the first glyph of show op `op_index` after editing.
+  defp glyph_x(doc, op_index) do
+    {:ok, indexed} = Glyphs.index(doc)
+
+    indexed.glyphs
+    |> Map.values()
+    |> List.flatten()
+    |> Enum.find(fn g -> g.show_op_index == op_index and g.glyph_index == 0 end)
+    |> Map.get(:x)
+  end
+
   test "replace_text round-trips: reopen shows new text, only /Contents dirty" do
     doc = doc_with_content("BT /F1 12 Tf 10 700 Td (Hello) Tj ET")
     {_indexed, uid} = first_uid(doc)
@@ -117,6 +128,48 @@ defmodule PdfEx.ContentEditTest do
 
       assert {:error, %PdfEx.Error{reason: :unpatchable_show_op}} =
                ContentEdit.replace_text(doc, uid, "x")
+    end
+  end
+
+  describe "width compensation (D5)" do
+    test "consecutive Tj follower: kern keeps the second run's x fixed" do
+      {:ok, doc} = PdfEx.open(PdfFixtures.two_runs_one_line())
+      x_b_before = glyph_x(doc, 1)
+      # AAAA = 4 * (500/1000 * 10) = 20.0
+      assert_in_delta x_b_before, 20.0, 1.0e-9
+
+      # replace first run (AAAA) with shorter "A" (advance 5.0, delta -15.0)
+      {_indexed, uid} = first_uid(doc)
+      {:ok, edited} = ContentEdit.replace_text(doc, uid, "A")
+
+      # second run's start is unchanged because a compensating kern was emitted
+      x_b_after = glyph_x(edited, 1)
+      assert_in_delta x_b_after, x_b_before, 1.0e-6
+    end
+
+    test "Td-positioned follower does NOT drift and is byte-identical (no patch)" do
+      doc = doc_with_content("BT /F1 12 Tf 0 700 Td (Hello) Tj 0 -14 Td (Next) Tj ET")
+      {_indexed, uid} = first_uid(doc)
+
+      {:ok, edited} = ContentEdit.replace_text(doc, uid, "Hi")
+      {:ok, %PdfEx.COS.Stream{raw_bytes: bytes}} = PdfEx.Resolver.resolve(edited, {4, 0})
+
+      # The trailing "0 -14 Td (Next) Tj ET" survives verbatim (no kern, no
+      # follower patch).
+      assert bytes =~ "0 -14 Td (Next) Tj ET"
+    end
+
+    test "same-advance replacement emits a minimal Tj (no kern)" do
+      doc = doc_with_content("BT /F1 12 Tf 0 700 Td (Hello) Tj (X) Tj ET")
+      {_indexed, uid} = first_uid(doc)
+
+      # Helvetica fixture has no /Widths -> nil metrics -> 0.6 heuristic per
+      # char, so "World" (5 chars) has the same advance as "Hello" -> delta 0.
+      {:ok, edited} = ContentEdit.replace_text(doc, uid, "World")
+      {:ok, %PdfEx.COS.Stream{raw_bytes: bytes}} = PdfEx.Resolver.resolve(edited, {4, 0})
+
+      assert bytes =~ "(World) Tj"
+      refute bytes =~ "TJ"
     end
   end
 end
