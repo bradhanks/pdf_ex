@@ -3,7 +3,7 @@
 **Feature:** pdf_ex_idm_architecture (Tier 2)
 **Parent spec:** `docs/superpowers/specs/2026-06-07-pdf-ex-idm-architecture-design.md` (§6; binding constraint J)
 **Decomposition:** `docs/superpowers/specs/tier-2/2026-06-09-tier2-decomposition.md`
-**Status:** REVIEWED — ready for planning (2026-06-12)
+**Status:** IMPLEMENTED (2026-06-12) — supervised per-doc sessions apply Move/Update/Delete ops, reads bypass the server, killed-session snapshot survives in CacheOwner ETS and a restart reads it back; 279 tests + corpus + dialyzer 0. Plan: `docs/superpowers/plans/2026-06-12-phase-t2.2-collaborative-otp-shell.md`.
 **Baseline:** T2.1 shipped at `b25ba86` (268 tests; corpus + dialyzer 0)
 
 ## Scope boundary
