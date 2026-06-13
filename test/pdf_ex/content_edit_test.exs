@@ -1,0 +1,61 @@
+defmodule PdfEx.ContentEditTest do
+  use ExUnit.Case, async: true
+
+  alias PdfEx.{ContentEdit, Glyphs, Serializer}
+  alias PdfEx.Support.{PdfBuilder, PdfFixtures}
+
+  # A single-page doc whose first /Contents is `content`, using a WinAnsi
+  # Type1 font F1. Objects: catalog(1) pages(2) page(3) contents(4) font(5).
+  defp doc_with_content(content) do
+    pdf =
+      PdfBuilder.new()
+      |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+      |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
+      |> PdfBuilder.add_object(
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " <>
+          "/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+      )
+      |> PdfBuilder.add_stream_object(content)
+      |> PdfBuilder.add_object(
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica " <>
+          "/Encoding << /BaseEncoding /WinAnsiEncoding >> >>"
+      )
+      |> PdfBuilder.build()
+
+    {:ok, doc} = PdfEx.open(pdf)
+    doc
+  end
+
+  defp first_uid(doc) do
+    {:ok, indexed} = Glyphs.index(doc)
+    [g | _] = indexed.glyphs |> Map.values() |> List.flatten()
+    {indexed, g.id}
+  end
+
+  test "replace_text round-trips: reopen shows new text, only /Contents dirty" do
+    doc = doc_with_content("BT /F1 12 Tf 10 700 Td (Hello) Tj ET")
+    {_indexed, uid} = first_uid(doc)
+
+    {:ok, edited} = ContentEdit.replace_text(doc, uid, "World")
+
+    # exactly one object dirtied — the /Contents stream (object 4)
+    assert Map.keys(edited.dirty_objects) == [{4, 0}]
+
+    out = Serializer.serialize(edited)
+    # original bytes are a prefix (incremental update)
+    assert binary_part(out, 0, byte_size(doc.source)) == doc.source
+
+    {:ok, reopened} = PdfEx.open(out)
+    {:ok, text} = PdfEx.extract_text(reopened)
+    assert text =~ "World"
+    refute text =~ "Hello"
+  end
+
+  test "replacing a run with its current text leaves dirty_objects untouched" do
+    doc = doc_with_content("BT /F1 12 Tf 10 700 Td (Hello) Tj ET")
+    {_indexed, uid} = first_uid(doc)
+
+    {:ok, edited} = ContentEdit.replace_text(doc, uid, "Hello")
+    assert edited.dirty_objects == %{}
+  end
+end
