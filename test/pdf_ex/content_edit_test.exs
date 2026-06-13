@@ -131,6 +131,27 @@ defmodule PdfEx.ContentEditTest do
     end
   end
 
+  describe "delete_glyph / run_text" do
+    test "run_text returns the decoded run text for a uid" do
+      doc = doc_with_content("BT /F1 12 Tf 10 700 Td (Hello) Tj ET")
+      {_indexed, uid} = first_uid(doc)
+      assert {:ok, "Hello"} = ContentEdit.run_text(doc, uid)
+    end
+
+    test "delete_glyph removes the addressed grapheme and round-trips" do
+      doc = doc_with_content("BT /F1 12 Tf 10 700 Td (Hello) Tj ET")
+      # first glyph is "H" (glyph_index 0)
+      {_indexed, uid} = first_uid(doc)
+
+      {:ok, edited} = ContentEdit.delete_glyph(doc, uid)
+      out = PdfEx.Serializer.serialize(edited)
+      {:ok, reopened} = PdfEx.open(out)
+      {:ok, text} = PdfEx.extract_text(reopened)
+      assert text =~ "ello"
+      refute text =~ "Hello"
+    end
+  end
+
   describe "width compensation (D5)" do
     test "consecutive Tj follower: kern keeps the second run's x fixed" do
       {:ok, doc} = PdfEx.open(PdfFixtures.two_runs_one_line())

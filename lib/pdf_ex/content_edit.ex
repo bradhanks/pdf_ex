@@ -36,6 +36,49 @@ defmodule PdfEx.ContentEdit do
   @spec replace_text(Document.t(), binary(), String.t()) ::
           {:ok, Document.t()} | {:error, Error.t()}
   def replace_text(%Document{} = doc, uid, new_text) when is_binary(new_text) do
+    with {:ok, ctx} <- locate(doc, uid) do
+      current_text = Decoder.decode(run_bytes(ctx.target), ctx.decoder)
+
+      if new_text == current_text do
+        # No textual change: leave dirty_objects untouched (fix A short-circuit).
+        {:ok, ctx.indexed}
+      else
+        do_replace(ctx, new_text)
+      end
+    end
+  end
+
+  @doc "Decoded text of the run (show op) addressed by `uid`."
+  @spec run_text(Document.t(), binary()) :: {:ok, String.t()} | {:error, Error.t()}
+  def run_text(%Document{} = doc, uid) do
+    with {:ok, ctx} <- locate(doc, uid) do
+      {:ok, Decoder.decode(run_bytes(ctx.target), ctx.decoder)}
+    end
+  end
+
+  @doc """
+  Deletes the single grapheme addressed by `uid` from its run, via a run-level
+  replace (inherits T2.1 encoding, CID guard, and width compensation).
+  """
+  @spec delete_glyph(Document.t(), binary()) :: {:ok, Document.t()} | {:error, Error.t()}
+  def delete_glyph(%Document{} = doc, uid) do
+    with {:ok, ctx} <- locate(doc, uid),
+         {:glyph, _ref, _op, glyph_idx} <- ctx.indexed.uid_index[uid] do
+      run = Decoder.decode(run_bytes(ctx.target), ctx.decoder)
+      shortened = run |> String.graphemes() |> List.delete_at(glyph_idx) |> Enum.join()
+      replace_text(ctx.indexed, uid, shortened)
+    else
+      {:error, _} = err -> err
+      _ -> {:error, Error.new(:unknown_uid)}
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Replacement
+  # ---------------------------------------------------------------------------
+
+  # Resolves a uid into everything an edit needs, validating all guards once.
+  defp locate(doc, uid) do
     with {:ok, indexed} <- Glyphs.index(doc),
          {:ok, contents_ref, op_index, glyph} <- lookup(indexed, uid),
          {:ok, %{dict: font_dict, decoder: decoder, metrics: metrics}} <-
@@ -46,72 +89,51 @@ defmodule PdfEx.ContentEdit do
          ops = Tokens.parse_ops(stream.raw_bytes),
          {:ok, target, target_pos} <- find_show_op(ops, op_index),
          :ok <- guard_patchable(target) do
-      current_text = Decoder.decode(run_bytes(target), decoder)
-
-      if new_text == current_text do
-        # No textual change: leave dirty_objects untouched (fix A short-circuit).
-        {:ok, indexed}
-      else
-        do_replace(
-          indexed,
-          contents_ref,
-          dict,
-          stream,
-          ops,
-          target,
-          target_pos,
-          decoder,
-          metrics,
-          glyph.font_size,
-          new_text
-        )
-      end
+      {:ok,
+       %{
+         indexed: indexed,
+         contents_ref: contents_ref,
+         dict: dict,
+         stream: stream,
+         ops: ops,
+         target: target,
+         target_pos: target_pos,
+         decoder: decoder,
+         metrics: metrics,
+         font_size: glyph.font_size
+       }}
     end
   end
 
-  # ---------------------------------------------------------------------------
-  # Replacement
-  # ---------------------------------------------------------------------------
-
-  defp do_replace(
-         doc,
-         contents_ref,
-         dict,
-         stream,
-         ops,
-         target,
-         target_pos,
-         decoder,
-         metrics,
-         font_size,
-         new_text
-       ) do
-    case Decoder.encode(decoder, new_text) do
+  defp do_replace(ctx, new_text) do
+    case Decoder.encode(ctx.decoder, new_text) do
       {:error, reason} ->
         {:error, Error.new(reason)}
 
       {:ok, new_bytes} ->
-        old_advance = run_advance(target, metrics, font_size)
-        new_advance = string_advance(new_bytes, metrics, font_size)
+        old_advance = run_advance(ctx.target, ctx.metrics, ctx.font_size)
+        new_advance = string_advance(new_bytes, ctx.metrics, ctx.font_size)
         delta = new_advance - old_advance
 
         escaped = PdfString.escape(new_bytes)
-        replacement = build_replacement(target, ops, target_pos, escaped, delta, font_size)
 
-        bytes = stream.raw_bytes
-        {start, stop} = target.region
+        replacement =
+          build_replacement(ctx.target, ctx.ops, ctx.target_pos, escaped, delta, ctx.font_size)
+
+        bytes = ctx.stream.raw_bytes
+        {start, stop} = ctx.target.region
 
         new_stream_bytes =
           binary_part(bytes, 0, start) <>
             " " <> replacement <> binary_part(bytes, stop, byte_size(bytes) - stop)
 
         new_stream = %Stream{
-          dictionary: Map.put(dict, :Length, byte_size(new_stream_bytes)),
+          dictionary: Map.put(ctx.dict, :Length, byte_size(new_stream_bytes)),
           raw_bytes: new_stream_bytes
         }
 
-        dirty = Map.put(doc.dirty_objects, contents_ref, {:update, new_stream})
-        {:ok, Document.commit_dirty(doc, dirty)}
+        dirty = Map.put(ctx.indexed.dirty_objects, ctx.contents_ref, {:update, new_stream})
+        {:ok, Document.commit_dirty(ctx.indexed, dirty)}
     end
   end
 
