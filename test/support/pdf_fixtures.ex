@@ -296,4 +296,24 @@ defmodule PdfEx.Support.PdfFixtures do
     )
     |> PdfBuilder.build()
   end
+
+  @doc """
+  One run of five glyphs: `(ABCDE) Tj`. Helvetica WinAnsi. For delete-index
+  shift tests. Objects: catalog(1) pages(2) page(3) contents(4) font(5).
+  """
+  def abcde_run do
+    PdfBuilder.new()
+    |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+    |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
+    |> PdfBuilder.add_object(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " <>
+        "/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+    )
+    |> PdfBuilder.add_stream_object("BT /F1 12 Tf 50 700 Td (ABCDE) Tj ET")
+    |> PdfBuilder.add_object(
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica " <>
+        "/Encoding << /BaseEncoding /WinAnsiEncoding >> >>"
+    )
+    |> PdfBuilder.build()
+  end
 end
