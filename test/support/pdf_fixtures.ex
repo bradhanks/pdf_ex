@@ -172,4 +172,81 @@ defmodule PdfEx.Support.PdfFixtures do
     |> PdfBuilder.add_object("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
     |> PdfBuilder.build()
   end
+
+  @doc """
+  One page, one show op "AV" (two glyphs) with an explicit /Widths font so
+  real advances differ sharply from the 0.6 heuristic. 'A' (code 65) is wide
+  (900), 'V' (code 86) is narrow (100). Objects: catalog(1) pages(2) page(3)
+  contents(4) font(5).
+  """
+  def widths_glyph_page do
+    widths =
+      "[" <>
+        Enum.map_join(65..86, " ", fn c ->
+          cond do
+            c == 65 -> "900"
+            c == 86 -> "100"
+            true -> "500"
+          end
+        end) <> "]"
+
+    PdfBuilder.new()
+    |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+    |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
+    |> PdfBuilder.add_object(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " <>
+        "/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+    )
+    |> PdfBuilder.add_stream_object("BT /F1 10 Tf 0 700 Td (AV) Tj ET")
+    |> PdfBuilder.add_object(
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Custom " <>
+        "/FirstChar 65 /LastChar 86 /Widths #{widths} >>"
+    )
+    |> PdfBuilder.build()
+  end
+
+  @doc """
+  One page whose font is a composite Type0 font — editing must be rejected.
+  The content shows a 2-byte string. Objects: catalog(1) pages(2) page(3)
+  contents(4) font(5).
+  """
+  def type0_glyph_page do
+    PdfBuilder.new()
+    |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+    |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
+    |> PdfBuilder.add_object(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " <>
+        "/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+    )
+    |> PdfBuilder.add_stream_object("BT /F1 12 Tf 10 700 Td <0041> Tj ET")
+    |> PdfBuilder.add_object("<< /Type /Font /Subtype /Type0 /BaseFont /Custom >>")
+    |> PdfBuilder.build()
+  end
+
+  @doc """
+  One line, two consecutive show ops with NO positioning between them:
+  `(AAAA) Tj (B) Tj`. Replacing the first run changes the second run's start
+  unless a compensating kern is emitted. Uses the /Widths font so advances are
+  exact (every code 500 glyph-space = 5.0 text units at size 10, except
+  'B'=100). Objects: catalog(1) pages(2) page(3) contents(4) font(5).
+  """
+  def two_runs_one_line do
+    widths =
+      "[" <> Enum.map_join(65..90, " ", fn c -> if c == 66, do: "100", else: "500" end) <> "]"
+
+    PdfBuilder.new()
+    |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+    |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
+    |> PdfBuilder.add_object(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " <>
+        "/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+    )
+    |> PdfBuilder.add_stream_object("BT /F1 10 Tf 0 700 Td (AAAA) Tj (B) Tj ET")
+    |> PdfBuilder.add_object(
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Custom " <>
+        "/FirstChar 65 /LastChar 90 /Widths #{widths} " <>
+        "/Encoding << /BaseEncoding /WinAnsiEncoding >> >>"
+    )
+    |> PdfBuilder.build()
+  end
 end

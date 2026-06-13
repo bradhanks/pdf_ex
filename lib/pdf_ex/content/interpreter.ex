@@ -9,7 +9,7 @@ defmodule PdfEx.Content.Interpreter do
   """
 
   alias PdfEx.COS.{Lexer, Reference}
-  alias PdfEx.Font.{Decoder, Loader}
+  alias PdfEx.Font.{Decoder, Loader, Metrics}
   alias PdfEx.Model.Glyph
 
   defmodule TextFragment do
@@ -455,25 +455,34 @@ defmodule PdfEx.Content.Interpreter do
     text = decode_string(bytes, state.t_f, state)
     {_a, _b, _c, _d, x, y} = state.tm
     font_size = state.font_size
-    char_count = String.length(text)
-    char_width = font_size * 0.6
-    width = char_count * char_width
+    metrics = Map.get(state.metrics, state.t_f)
+
+    # Advance per character CODE (one byte per code for single-byte fonts).
+    advances = Enum.map(:binary.bin_to_list(bytes), &Metrics.advance_of(metrics, &1, font_size))
+    width = Enum.sum(advances)
+
+    graphemes = String.graphemes(text)
+
+    # Per-glyph x: when graphemes line up 1:1 with codes (the single-byte
+    # case), accumulate real advances; otherwise (ligatures / multi-byte)
+    # distribute the run width evenly — better than the old flat heuristic.
+    glyph_xs = glyph_x_positions(graphemes, advances, x, width)
 
     frag = %TextFragment{text: text, x: x, y: y, width: width, font_size: font_size}
 
     index_offset = glyph_index_offset(state)
 
     glyphs =
-      text
-      |> String.graphemes()
+      [graphemes, glyph_xs]
+      |> Enum.zip()
       |> Enum.with_index()
-      |> Enum.map(fn {ch, i} ->
+      |> Enum.map(fn {{ch, gx}, i} ->
         %Glyph{
           char: ch,
           char_code: char_code_of(ch),
           font_ref: state.t_f,
           font_size: font_size,
-          x: x + i * char_width,
+          x: gx,
           y: y,
           show_op_index: state.show_op_index,
           glyph_index: index_offset + i
@@ -490,6 +499,17 @@ defmodule PdfEx.Content.Interpreter do
         show_op_index: state.show_op_index + 1,
         operand_stack: []
     }
+  end
+
+  defp glyph_x_positions(graphemes, advances, x, width) do
+    if length(graphemes) == length(advances) do
+      {xs, _} = Enum.map_reduce(advances, x, fn adv, cx -> {cx, cx + adv} end)
+      xs
+    else
+      n = length(graphemes)
+      step = if n == 0, do: 0.0, else: width / n
+      Enum.map(0..max(n - 1, 0), fn i -> x + i * step end) |> Enum.take(n)
+    end
   end
 
   # Decoded text may contain raw non-UTF8 bytes (fonts without ToUnicode);
