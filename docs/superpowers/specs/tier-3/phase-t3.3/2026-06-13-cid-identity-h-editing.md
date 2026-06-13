@@ -3,7 +3,7 @@
 **Feature:** pdf_ex_idm_architecture (Tier 3)
 **Parent spec:** `docs/superpowers/specs/2026-06-07-pdf-ex-idm-architecture-design.md` (§8; lifts binding constraint E)
 **Decomposition:** `docs/superpowers/specs/tier-3/2026-06-13-tier3-decomposition.md`
-**Status:** REVIEWED — ready for planning (2026-06-13)
+**Status:** IMPLEMENTED (2026-06-13) — `replace_text` edits Identity-H Type0 text (explicit two_byte decode, `/W` CID widths, inverted-ToUnicode re-encode, hex emission); non-Identity-H / no-ToUnicode Type0 still refused; single-byte path unchanged. 319 tests + corpus + dialyzer 0. Plan: `docs/superpowers/plans/2026-06-13-phase-t3.3-cid-identity-h-editing.md`.
 **Baseline:** T3.2 at `35cd391` (310 tests; corpus + dialyzer 0)
 
 ## Scope boundary

@@ -25,7 +25,7 @@ emits one body + one xref + fresh trailer. Reuses `COS.Serializer`. Round-trip
 gate is *semantic* (reopen → same page count / extracted text), not byte
 equality. Bounded; ~1 phase.
 
-## Phase T3.3 — CID / Identity-H editing — DEFERRED
+## Phase T3.3 — CID / Identity-H editing — IMPLEMENTED (2026-06-13)
 
 Parent spec §8: "CID / Identity-H editing." Lift binding constraint E for
 `/Subtype /Type0` fonts with Identity-H encoding: 2-byte decode/re-encode via
