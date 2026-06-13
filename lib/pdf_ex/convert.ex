@@ -303,6 +303,27 @@ defmodule PdfEx.Convert do
     end
   end
 
+  @doc """
+  Applies the `semantic_ops/3` plan. Ops are applied in descending run order so
+  each op's `uid` stays valid: editing a run renumbers only the glyph UIDs that
+  follow it, so earlier runs (applied later) are unaffected (spec D4).
+  """
+  @spec apply_semantic_mutation(Document.t(), [binary()] | binary(), String.t()) ::
+          {:ok, Document.t()} | {:error, Error.t()}
+  def apply_semantic_mutation(%Document{} = doc, uids, new_text) when is_binary(new_text) do
+    with {:ok, ops} <- semantic_ops(doc, uids, new_text) do
+      # semantic_ops returns ops in ascending run order; reverse = descending.
+      ops
+      |> Enum.reverse()
+      |> Enum.reduce_while({:ok, doc}, fn op, {:ok, acc} ->
+        case ContentEdit.replace_text(acc, op.uid, op.text) do
+          {:ok, updated} -> {:cont, {:ok, updated}}
+          {:error, _} = err -> {:halt, err}
+        end
+      end)
+    end
+  end
+
   defp normalize_uids(uids) when is_list(uids), do: uids
   defp normalize_uids(uids) when is_binary(uids), do: String.split(uids, " ", trim: true)
 
@@ -351,7 +372,7 @@ defmodule PdfEx.Convert do
 
         case op do
           :eq ->
-            Enum.reduce(gs, {buffers, current, rest}, fn _g, {b, cur, [{g, owner} | more]} ->
+            Enum.reduce(gs, {buffers, current, rest}, fn _g, {b, _cur, [{g, owner} | more]} ->
               case owner do
                 # Crossing a kept separator: content that follows belongs to
                 # the next run, so advance `current` past it.

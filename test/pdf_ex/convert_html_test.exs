@@ -44,6 +44,6 @@ defmodule PdfEx.ConvertHtmlTest do
     {:ok, doc} = PdfEx.open(PdfFixtures.glyph_page())
 
     assert {:error, %PdfEx.Error{reason: :unsupported_mode}} =
-             Convert.to_html(doc, mode: :semantic)
+             Convert.to_html(doc, mode: :bogus)
   end
 end

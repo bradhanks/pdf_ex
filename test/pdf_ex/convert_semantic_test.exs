@@ -38,12 +38,56 @@ defmodule PdfEx.ConvertSemanticTest do
 
     test "editing only the second run yields one UpdateText for that run" do
       {doc, uids} = two_run_uids()
-      assert {:ok, [%Op.UpdateText{text: "Earth"}]} = Convert.semantic_ops(doc, uids, "Hello Earth")
+
+      assert {:ok, [%Op.UpdateText{text: "Earth"}]} =
+               Convert.semantic_ops(doc, uids, "Hello Earth")
     end
 
     test "editing only the first run yields one UpdateText for that run" do
       {doc, uids} = two_run_uids()
       assert {:ok, [%Op.UpdateText{text: "Hi"}]} = Convert.semantic_ops(doc, uids, "Hi World")
+    end
+  end
+
+  describe "apply_semantic_mutation/3 (round-trip)" do
+    alias PdfEx.Glyphs
+
+    defp two_run_uids_a do
+      {:ok, doc} = PdfEx.open(PdfFixtures.two_run_line())
+      {:ok, indexed} = Glyphs.index(doc)
+      glyphs = indexed.glyphs |> Map.values() |> List.flatten() |> Enum.sort_by(& &1.x)
+      {doc, Enum.map(glyphs, & &1.id)}
+    end
+
+    test "single-run edit round-trips" do
+      {doc, uids} = two_run_uids_a()
+      {:ok, edited} = Convert.apply_semantic_mutation(doc, uids, "Hello Earth")
+
+      out = PdfEx.Serializer.serialize(edited)
+      {:ok, reopened} = PdfEx.open(out)
+      {:ok, text} = PdfEx.extract_text(reopened)
+      assert text =~ "Hello"
+      assert text =~ "Earth"
+      refute text =~ "World"
+    end
+
+    test "both-run edit applies descending and round-trips (UID stability)" do
+      {doc, uids} = two_run_uids_a()
+      {:ok, edited} = Convert.apply_semantic_mutation(doc, uids, "Hi Earth")
+
+      out = PdfEx.Serializer.serialize(edited)
+      {:ok, reopened} = PdfEx.open(out)
+      {:ok, text} = PdfEx.extract_text(reopened)
+      assert text =~ "Hi"
+      assert text =~ "Earth"
+      refute text =~ "Hello"
+      refute text =~ "World"
+    end
+
+    test "no-op edit leaves dirty_objects empty" do
+      {doc, uids} = two_run_uids_a()
+      {:ok, edited} = Convert.apply_semantic_mutation(doc, uids, "Hello World")
+      assert edited.dirty_objects == %{}
     end
   end
 end
