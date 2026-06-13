@@ -9,8 +9,7 @@ defmodule PdfEx.Content.Interpreter do
   """
 
   alias PdfEx.COS.{Lexer, Reference}
-  alias PdfEx.Filter
-  alias PdfEx.Font.{CMap, Decoder}
+  alias PdfEx.Font.{Decoder, Loader}
   alias PdfEx.Model.Glyph
 
   defmodule TextFragment do
@@ -35,6 +34,7 @@ defmodule PdfEx.Content.Interpreter do
             leading: 0.0,
             operand_stack: [],
             decoders: %{},
+            metrics: %{},
             fragments: [],
             glyphs: [],
             show_op_index: 0
@@ -73,17 +73,20 @@ defmodule PdfEx.Content.Interpreter do
   defp preload_fonts(state, resources, doc) do
     fonts = font_dict(resources, doc)
 
-    decoders =
-      Enum.reduce(fonts, %{}, fn {font_key, font_ref}, acc ->
+    {decoders, metrics} =
+      Enum.reduce(fonts, {%{}, %{}}, fn {font_key, font_ref}, {dacc, macc} ->
         name = to_string(font_key)
 
-        case load_font_decoder(font_ref, doc) do
-          {:ok, decoder} -> Map.put(acc, name, decoder)
-          _ -> acc
+        case Loader.load(doc, font_ref) do
+          {:ok, %{decoder: decoder, metrics: m}} ->
+            {Map.put(dacc, name, decoder), Map.put(macc, name, m)}
+
+          :error ->
+            {dacc, macc}
         end
       end)
 
-    %{state | decoders: decoders}
+    %{state | decoders: decoders, metrics: metrics}
   end
 
   # /Font (like /Resources) may itself be an indirect reference in real PDFs.
@@ -104,52 +107,6 @@ defmodule PdfEx.Content.Interpreter do
   end
 
   defp font_dict(_, _), do: %{}
-
-  defp load_font_decoder(%Reference{id: id, gen: gen}, doc) do
-    case PdfEx.Resolver.resolve(doc, {id, gen}) do
-      {:ok, font_dict} when is_map(font_dict) ->
-        to_unicode = load_to_unicode(font_dict, doc)
-        encoding = load_encoding(font_dict, doc)
-        {:ok, Decoder.build_decoder(to_unicode, encoding)}
-
-      _ ->
-        {:error, :font_not_resolved}
-    end
-  end
-
-  defp load_font_decoder(_, _), do: {:error, :not_a_reference}
-
-  defp load_to_unicode(font_dict, doc) do
-    case font_dict[:ToUnicode] do
-      %Reference{id: id, gen: gen} ->
-        case PdfEx.Resolver.resolve(doc, {id, gen}) do
-          {:ok, %PdfEx.COS.Stream{} = stream} ->
-            CMap.parse(Filter.decode_lenient(stream))
-
-          _ ->
-            %{}
-        end
-
-      _ ->
-        %{}
-    end
-  end
-
-  defp load_encoding(font_dict, doc) do
-    case font_dict[:Encoding] do
-      %Reference{id: id, gen: gen} ->
-        case PdfEx.Resolver.resolve(doc, {id, gen}) do
-          {:ok, enc_dict} when is_map(enc_dict) -> enc_dict
-          _ -> nil
-        end
-
-      enc_map when is_map(enc_map) ->
-        enc_map
-
-      _ ->
-        nil
-    end
-  end
 
   # ---------------------------------------------------------------------------
   # Main interpreter loop
