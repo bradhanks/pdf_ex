@@ -249,4 +249,51 @@ defmodule PdfEx.Support.PdfFixtures do
     )
     |> PdfBuilder.build()
   end
+
+  @doc """
+  One page: a large-font (24pt) title "Title", a body line "Body text here" at
+  10pt, and a bullet line "\\267 Item one" at 10pt. Single Helvetica WinAnsi
+  font. Objects: catalog(1) pages(2) page(3) contents(4) font(5).
+  """
+  def semantic_page do
+    content =
+      "BT /F1 24 Tf 50 700 Td (Title) Tj ET " <>
+        "BT /F1 10 Tf 50 670 Td (Body text here) Tj ET " <>
+        "BT /F1 10 Tf 50 650 Td (\\267 Item one) Tj ET"
+
+    PdfBuilder.new()
+    |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+    |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
+    |> PdfBuilder.add_object(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " <>
+        "/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+    )
+    |> PdfBuilder.add_stream_object(content)
+    |> PdfBuilder.add_object(
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica " <>
+        "/Encoding << /BaseEncoding /WinAnsiEncoding >> >>"
+    )
+    |> PdfBuilder.build()
+  end
+
+  @doc """
+  One line, two runs on the same y: `(Hello) Tj (World) Tj` — rendered as one
+  semantic block "Hello World" spanning two runs. Helvetica WinAnsi.
+  Objects: catalog(1) pages(2) page(3) contents(4) font(5).
+  """
+  def two_run_line do
+    PdfBuilder.new()
+    |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+    |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
+    |> PdfBuilder.add_object(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " <>
+        "/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+    )
+    |> PdfBuilder.add_stream_object("BT /F1 10 Tf 50 700 Td (Hello) Tj 40 0 Td (World) Tj ET")
+    |> PdfBuilder.add_object(
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica " <>
+        "/Encoding << /BaseEncoding /WinAnsiEncoding >> >>"
+    )
+    |> PdfBuilder.build()
+  end
 end
