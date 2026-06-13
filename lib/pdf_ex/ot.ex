@@ -102,16 +102,16 @@ defmodule PdfEx.OT do
   defp same_run(%Pending{kind: :update} = b, %Pending{kind: :delete}), do: {:ok, b}
 
   defp same_run(%Pending{kind: kind} = b, %Pending{kind: :delete} = a)
-       when kind in [:delete, :move] do
-    cond do
-      b.addr.glyph_idx == a.addr.glyph_idx -> :noop
-      b.addr.glyph_idx > a.addr.glyph_idx -> {:ok, dec_idx(b)}
-      true -> {:ok, b}
-    end
-  end
+       when kind in [:delete, :move],
+       do: shift_after_delete(b, b.addr.glyph_idx, a.addr.glyph_idx)
 
   # a = :move (position only; no count/idx change) — keep b (LWW for same glyph).
   defp same_run(b, %Pending{kind: :move}), do: {:ok, b}
+
+  # b's glyph relative to the deleted glyph: same -> gone; later -> shift down; earlier -> unchanged.
+  defp shift_after_delete(_b, same, same), do: :noop
+  defp shift_after_delete(b, b_idx, a_idx) when b_idx > a_idx, do: {:ok, dec_idx(b)}
+  defp shift_after_delete(b, _b_idx, _a_idx), do: {:ok, b}
 
   defp dec_idx(%Pending{addr: addr} = p),
     do: %{p | addr: %{addr | glyph_idx: addr.glyph_idx - 1}}

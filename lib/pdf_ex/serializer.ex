@@ -13,12 +13,12 @@ defmodule PdfEx.Serializer do
     :telemetry.span(
       [:pdf_ex, :serialize],
       %{dirty: map_size(doc.dirty_objects), mode: mode},
-      fn ->
-        result = if mode == :full, do: full_serialize(doc), else: do_serialize(doc, opts)
-        {result, %{}}
-      end
+      fn -> {serialize_mode(mode, doc, opts), %{}} end
     )
   end
+
+  defp serialize_mode(:full, doc, _opts), do: full_serialize(doc)
+  defp serialize_mode(_incremental, doc, opts), do: do_serialize(doc, opts)
 
   # fix A: nothing dirty -> original bytes verbatim.
   defp do_serialize(%Document{dirty_objects: d} = doc, _opts) when map_size(d) == 0,

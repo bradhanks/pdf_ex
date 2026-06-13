@@ -68,27 +68,23 @@ defmodule PdfEx.Font.TrueType do
     skip = arg_size(flags) + scale_size(flags)
 
     case rest do
-      <<_::binary-size(skip), more::binary>> ->
-        acc = [glyph_index | acc]
-        if (flags &&& @more_components) != 0, do: walk(more, acc), else: acc
-
-      _ ->
-        [glyph_index | acc]
+      <<_::binary-size(skip), more::binary>> -> continue(flags, more, [glyph_index | acc])
+      _ -> [glyph_index | acc]
     end
   end
 
   defp walk(_, acc), do: acc
 
-  defp arg_size(flags), do: if((flags &&& @arg_words) != 0, do: 4, else: 2)
+  defp continue(flags, more, acc) when (flags &&& @more_components) != 0, do: walk(more, acc)
+  defp continue(_flags, _more, acc), do: acc
 
-  defp scale_size(flags) do
-    cond do
-      (flags &&& @two_by_two) != 0 -> 8
-      (flags &&& @x_y_scale) != 0 -> 4
-      (flags &&& @we_have_scale) != 0 -> 2
-      true -> 0
-    end
-  end
+  defp arg_size(flags) when (flags &&& @arg_words) != 0, do: 4
+  defp arg_size(_flags), do: 2
+
+  defp scale_size(flags) when (flags &&& @two_by_two) != 0, do: 8
+  defp scale_size(flags) when (flags &&& @x_y_scale) != 0, do: 4
+  defp scale_size(flags) when (flags &&& @we_have_scale) != 0, do: 2
+  defp scale_size(_flags), do: 0
 
   defp read_dir(_rest, 0, acc), do: {:ok, acc}
 

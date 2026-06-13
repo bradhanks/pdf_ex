@@ -501,15 +501,22 @@ defmodule PdfEx.Content.Interpreter do
     }
   end
 
-  defp glyph_x_positions(graphemes, advances, x, width) do
-    if length(graphemes) == length(advances) do
-      {xs, _} = Enum.map_reduce(advances, x, fn adv, cx -> {cx, cx + adv} end)
-      xs
-    else
-      n = length(graphemes)
-      step = if n == 0, do: 0.0, else: width / n
-      Enum.map(0..max(n - 1, 0), fn i -> x + i * step end) |> Enum.take(n)
-    end
+  # 1:1 grapheme<->code (single-byte): accumulate real advances.
+  defp glyph_x_positions(graphemes, advances, x, _width)
+       when length(graphemes) == length(advances) do
+    {xs, _} = Enum.map_reduce(advances, x, fn adv, cx -> {cx, cx + adv} end)
+    xs
+  end
+
+  # count mismatch (ligatures / multi-byte): distribute the run width evenly.
+  defp glyph_x_positions(graphemes, _advances, x, width),
+    do: distribute(length(graphemes), x, width)
+
+  defp distribute(0, _x, _width), do: []
+
+  defp distribute(n, x, width) do
+    step = width / n
+    Enum.map(0..(n - 1), fn i -> x + i * step end)
   end
 
   # Decoded text may contain raw non-UTF8 bytes (fonts without ToUnicode);

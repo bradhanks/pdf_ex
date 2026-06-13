@@ -276,13 +276,13 @@ defmodule PdfEx.ContentEdit do
 
   defp guard_editable(%{cid: true}), do: :ok
 
-  defp guard_editable(%{dict: dict, decoder: decoder}) do
-    cond do
-      dict[:Subtype] == :Type0 -> {:error, Error.new(:cid_editing_unsupported)}
-      two_byte_decoder?(decoder) -> {:error, Error.new(:cid_editing_unsupported)}
-      true -> :ok
-    end
-  end
+  defp guard_editable(%{dict: %{Subtype: :Type0}}),
+    do: {:error, Error.new(:cid_editing_unsupported)}
+
+  defp guard_editable(%{decoder: decoder}), do: refuse_two_byte(two_byte_decoder?(decoder))
+
+  defp refuse_two_byte(true), do: {:error, Error.new(:cid_editing_unsupported)}
+  defp refuse_two_byte(false), do: :ok
 
   defp two_byte_decoder?(%{to_unicode: tu}) when is_map(tu),
     do: tu != %{} and Enum.any?(Map.keys(tu), &(&1 > 255))

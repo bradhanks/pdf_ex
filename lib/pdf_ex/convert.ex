@@ -255,14 +255,12 @@ defmodule PdfEx.Convert do
     |> Enum.map(fn {_op, gs} -> Enum.sort_by(gs, & &1.x) end)
   end
 
-  defp classify(text, max_fs, median) do
-    cond do
-      median > 0 and max_fs >= median * 1.6 -> "h1"
-      median > 0 and max_fs >= median * 1.3 -> "h2"
-      Regex.match?(~r/^(\x{2022}|\x{00B7}|[-*]|\d+[.)])\s/u, String.trim_leading(text)) -> "li"
-      true -> "p"
-    end
-  end
+  defp classify(_text, max_fs, median) when median > 0 and max_fs >= median * 1.6, do: "h1"
+  defp classify(_text, max_fs, median) when median > 0 and max_fs >= median * 1.3, do: "h2"
+  defp classify(text, _max_fs, _median), do: if(list_item?(text), do: "li", else: "p")
+
+  defp list_item?(text),
+    do: Regex.match?(~r/^(\x{2022}|\x{00B7}|[-*]|\d+[.)])\s/u, String.trim_leading(text))
 
   defp median_font_size([]), do: 12.0
 

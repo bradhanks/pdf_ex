@@ -35,24 +35,18 @@ defmodule PdfEx.Font.Loader do
     cid = identity_h_type0?(dict) and to_unicode != %{}
 
     decoder = Decoder.build_decoder(to_unicode, encoding, two_byte: cid)
-
-    {metrics, cid_metrics} =
-      if cid do
-        {nil, load_cid_metrics(doc, dict)}
-      else
-        m =
-          case Metrics.from_font_dict(doc, dict) do
-            {:ok, m} -> m
-            _ -> nil
-          end
-
-        {m, nil}
-      end
+    {metrics, cid_metrics} = load_metrics(cid, doc, dict)
 
     {:ok, %{dict: dict, decoder: decoder, metrics: metrics, cid_metrics: cid_metrics, cid: cid}}
   end
 
   def load(_doc, _other), do: :error
+
+  defp load_metrics(true, doc, dict), do: {nil, load_cid_metrics(doc, dict)}
+  defp load_metrics(false, doc, dict), do: {to_metrics(Metrics.from_font_dict(doc, dict)), nil}
+
+  defp to_metrics({:ok, %Metrics{} = m}), do: m
+  defp to_metrics(_), do: nil
 
   defp identity_h_type0?(dict), do: dict[:Subtype] == :Type0 and identity_h?(dict[:Encoding])
 

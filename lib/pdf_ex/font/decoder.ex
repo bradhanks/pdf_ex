@@ -181,32 +181,27 @@ defmodule PdfEx.Font.Decoder do
   defp decode_one_byte(bytes, to_unicode, encoding) do
     bytes
     |> :binary.bin_to_list()
-    |> Enum.map_join("", fn code ->
-      cond do
-        Map.has_key?(to_unicode, code) ->
-          to_unicode[code]
-
-        true ->
-          apply_encoding(code, encoding)
-      end
-    end)
+    |> Enum.map_join("", &mapped_char(to_unicode, &1, encoding))
   end
 
   defp decode_two_byte(<<>>, _to_unicode, _encoding), do: ""
 
-  defp decode_two_byte(<<code::integer-size(16), rest::binary>>, to_unicode, encoding) do
-    char =
-      cond do
-        Map.has_key?(to_unicode, code) -> to_unicode[code]
-        code < 256 -> apply_encoding(code, encoding)
-        code in 0xD800..0xDFFF -> "�"
-        true -> <<code::utf8>>
-      end
-
-    char <> decode_two_byte(rest, to_unicode, encoding)
-  end
+  defp decode_two_byte(<<code::integer-size(16), rest::binary>>, to_unicode, encoding),
+    do: mapped_char(to_unicode, code, encoding) <> decode_two_byte(rest, to_unicode, encoding)
 
   defp decode_two_byte(<<_>>, _to_unicode, _encoding), do: ""
+
+  # ToUnicode wins; otherwise fall back by code range.
+  defp mapped_char(%{} = to_unicode, code, encoding) do
+    case to_unicode do
+      %{^code => char} -> char
+      _ -> fallback_char(code, encoding)
+    end
+  end
+
+  defp fallback_char(code, encoding) when code < 256, do: apply_encoding(code, encoding)
+  defp fallback_char(code, _encoding) when code in 0xD800..0xDFFF, do: "�"
+  defp fallback_char(code, _encoding), do: <<code::utf8>>
 
   defp apply_encoding(code, {:differences, diff_map}) do
     case Map.get(diff_map, code) do

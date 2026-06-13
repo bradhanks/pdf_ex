@@ -14,19 +14,14 @@ defmodule PdfEx.Font.CIDMetrics do
 
   @spec from_descendant(Document.t(), map()) :: {:ok, t()} | {:error, Error.t()}
   def from_descendant(%Document{} = doc, dict) when is_map(dict) and not is_struct(dict) do
-    w = deref(doc, dict[:W])
-
-    dw =
-      case deref(doc, dict[:DW]) do
-        n when is_number(n) -> n
-        _ -> 1000
-      end
-
-    widths = if is_list(w), do: parse_w(w, %{}), else: %{}
-    {:ok, %__MODULE__{widths: widths, default_width: dw}}
+    widths = parse_w(deref(doc, dict[:W]), %{})
+    {:ok, %__MODULE__{widths: widths, default_width: default_width(deref(doc, dict[:DW]))}}
   end
 
   def from_descendant(_doc, _dict), do: {:error, Error.new(:no_cid_widths)}
+
+  defp default_width(dw) when is_number(dw), do: dw
+  defp default_width(_), do: 1000
 
   @spec advance_of(t() | nil, non_neg_integer(), number()) :: float()
   def advance_of(nil, _cid, font_size), do: font_size * 1.0
@@ -39,30 +34,29 @@ defmodule PdfEx.Font.CIDMetrics do
     acc =
       list
       |> Enum.with_index()
-      |> Enum.reduce(acc, fn {w, i}, a -> if is_number(w), do: Map.put(a, c + i, w), else: a end)
+      |> Enum.reduce(acc, fn
+        {w, i}, a when is_number(w) -> Map.put(a, c + i, w)
+        _entry, a -> a
+      end)
 
     parse_w(rest, acc)
   end
 
   # c_first c_last w -> uniform width over the inclusive range
   defp parse_w([cf, cl, w | rest], acc)
-       when is_integer(cf) and is_integer(cl) and is_number(w) do
-    acc =
-      if cl >= cf and cl - cf <= 0xFFFF,
-        do: Enum.reduce(cf..cl, acc, &Map.put(&2, &1, w)),
-        else: acc
-
-    parse_w(rest, acc)
-  end
+       when is_integer(cf) and is_integer(cl) and is_number(w),
+       do: parse_w(rest, add_range(acc, cf, cl, w))
 
   defp parse_w(_other, acc), do: acc
 
-  defp deref(doc, %Reference{id: id, gen: gen}) do
-    case Resolver.resolve(doc, {id, gen}) do
-      {:ok, v} -> v
-      _ -> nil
-    end
-  end
+  defp add_range(acc, cf, cl, w) when cl >= cf and cl - cf <= 0xFFFF,
+    do: Enum.reduce(cf..cl, acc, &Map.put(&2, &1, w))
 
+  defp add_range(acc, _cf, _cl, _w), do: acc
+
+  defp deref(doc, %Reference{id: id, gen: gen}), do: ok_or_nil(Resolver.resolve(doc, {id, gen}))
   defp deref(_doc, v), do: v
+
+  defp ok_or_nil({:ok, v}), do: v
+  defp ok_or_nil(_), do: nil
 end
