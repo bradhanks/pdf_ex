@@ -21,7 +21,7 @@ defmodule PdfEx.MixProject do
   end
 
   def application do
-    [extra_applications: [:logger, :telemetry]]
+    [extra_applications: [:logger, :telemetry], mod: {PdfEx.Application, []}]
   end
 
   defp elixirc_paths(:test), do: ["lib", "test/support"]
