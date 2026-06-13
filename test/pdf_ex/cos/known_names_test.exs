@@ -16,6 +16,7 @@ defmodule PdfEx.COS.KnownNamesTest do
       Contents Info ID Encrypt
       Font ToUnicode Encoding BaseEncoding Differences
       Subtype Type0 Widths FirstChar MissingWidth FontDescriptor
+      CIDToGIDMap DW DescendantFonts Identity
     )a
 
     missing = inspected -- Parser.known_names()

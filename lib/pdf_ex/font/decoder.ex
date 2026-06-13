@@ -40,13 +40,20 @@ defmodule PdfEx.Font.Decoder do
   }
 
   @type decoder ::
-          %{to_unicode: map(), encoding: {:standard, atom()} | {:differences, map()}} | nil
+          %{
+            to_unicode: map(),
+            encoding: {:standard, atom()} | {:differences, map()},
+            two_byte: boolean()
+          }
+          | nil
 
   @spec decode(binary(), decoder()) :: String.t()
   def decode(bytes, nil), do: bytes
 
-  def decode(bytes, %{to_unicode: to_unicode, encoding: encoding}) do
-    has_two_byte = to_unicode != %{} and Enum.any?(Map.keys(to_unicode), &(&1 > 255))
+  def decode(bytes, %{to_unicode: to_unicode, encoding: encoding} = decoder) do
+    has_two_byte =
+      Map.get(decoder, :two_byte, false) or
+        (to_unicode != %{} and Enum.any?(Map.keys(to_unicode), &(&1 > 255)))
 
     if has_two_byte do
       decode_two_byte(bytes, to_unicode, encoding)
@@ -92,11 +99,39 @@ defmodule PdfEx.Font.Decoder do
     end)
   end
 
-  @spec build_decoder(map() | nil, map() | nil) :: decoder()
-  def build_decoder(to_unicode_map, encoding_map) do
-    to_unicode = to_unicode_map || %{}
-    encoding = parse_encoding(encoding_map)
-    %{to_unicode: to_unicode, encoding: encoding}
+  @spec build_decoder(map() | nil, map() | nil, keyword()) :: decoder()
+  def build_decoder(to_unicode_map, encoding_map, opts \\ []) do
+    %{
+      to_unicode: to_unicode_map || %{},
+      encoding: parse_encoding(encoding_map),
+      two_byte: Keyword.get(opts, :two_byte, false)
+    }
+  end
+
+  @doc """
+  Re-encodes UTF-8 `text` to 2-byte CID codes by inverting the ToUnicode map
+  (utf8 grapheme -> code, lowest code on collision), big-endian. For Identity-H
+  editing. Unmapped grapheme -> `{:error, :unencodable_text}`.
+  """
+  @spec encode_cid(decoder(), String.t()) :: {:ok, binary()} | {:error, :unencodable_text}
+  def encode_cid(%{to_unicode: to_unicode}, text) when is_binary(text) do
+    rev =
+      Enum.reduce(to_unicode, %{}, fn {code, str}, acc ->
+        Map.update(acc, str, code, &min(&1, code))
+      end)
+
+    text
+    |> String.graphemes()
+    |> Enum.reduce_while([], fn g, acc ->
+      case Map.fetch(rev, g) do
+        {:ok, code} -> {:cont, [<<code::16>> | acc]}
+        :error -> {:halt, :unencodable}
+      end
+    end)
+    |> case do
+      :unencodable -> {:error, :unencodable_text}
+      chunks -> {:ok, chunks |> Enum.reverse() |> IO.iodata_to_binary()}
+    end
   end
 
   @spec parse_differences(list()) :: map()
