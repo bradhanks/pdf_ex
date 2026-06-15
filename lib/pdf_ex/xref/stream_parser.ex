@@ -25,7 +25,14 @@ defmodule PdfEx.XRef.StreamParser do
   defp decode_entries(data, dict) do
     w = Map.get(dict, :W, [1, 4, 2])
     size = Map.get(dict, :Size, 0)
-    raw_index = Map.get(dict, :Index, [0, size])
+
+    # /Index is optional; a malformed scalar (non-list) form falls back to the
+    # default full-range subsection rather than crashing chunk_pairs/1.
+    raw_index =
+      case Map.get(dict, :Index, [0, size]) do
+        list when is_list(list) -> list
+        _ -> [0, size]
+      end
 
     case w do
       [_, _, _] ->

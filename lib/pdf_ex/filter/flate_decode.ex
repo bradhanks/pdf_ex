@@ -3,6 +3,11 @@ defmodule PdfEx.Filter.FlateDecode do
 
   alias PdfEx.Filter.Predictor
 
+  # Hard ceiling on decompressed output to defuse decompression bombs (a few KB
+  # of zeros inflate to GBs otherwise). Overridable via app env for environments
+  # that legitimately handle very large streams.
+  @default_max_output 200_000_000
+
   @spec decode(binary(), map() | nil) :: {:ok, binary()} | {:error, atom()}
   def decode(data, decode_parms) do
     case decompress(data) do
@@ -12,23 +17,51 @@ defmodule PdfEx.Filter.FlateDecode do
   end
 
   defp decompress(data) do
-    try do
-      {:ok, :zlib.uncompress(data)}
-    catch
-      _, _ -> decompress_raw(data)
+    limit = Application.get_env(:pdf_ex, :max_decompressed_bytes, @default_max_output)
+
+    # Try a zlib-wrapped stream first, then headerless raw DEFLATE. A bomb that
+    # trips the output cap is a hard error and must not fall through to a retry.
+    case bounded_inflate(data, 15, limit) do
+      {:error, :decompression_failed} -> bounded_inflate(data, -15, limit)
+      other -> other
     end
   end
 
-  defp decompress_raw(data) do
+  defp bounded_inflate(data, window_bits, limit) do
+    z = :zlib.open()
+
     try do
-      z = :zlib.open()
-      :zlib.inflateInit(z, -15)
-      chunks = :zlib.inflate(z, data)
-      :zlib.inflateEnd(z)
-      :zlib.close(z)
-      {:ok, IO.iodata_to_binary(chunks)}
+      :zlib.inflateInit(z, window_bits)
+
+      case inflate_loop(z, data, [], 0, limit) do
+        {:ok, iodata} ->
+          # Validates the stream actually terminated (raw DEFLATE has no
+          # checksum, so safeInflate alone tolerates trailing garbage).
+          :zlib.inflateEnd(z)
+          {:ok, IO.iodata_to_binary(iodata)}
+
+        {:error, _} = err ->
+          err
+      end
     catch
       _, _ -> {:error, :decompression_failed}
+    after
+      :zlib.close(z)
+    end
+  end
+
+  defp inflate_loop(z, input, acc, size, limit) do
+    case :zlib.safeInflate(z, input) do
+      {:continue, output} ->
+        size = size + :erlang.iolist_size(output)
+
+        if size > limit,
+          do: {:error, :decompression_limit},
+          else: inflate_loop(z, [], [acc | output], size, limit)
+
+      {:finished, output} ->
+        size = size + :erlang.iolist_size(output)
+        if size > limit, do: {:error, :decompression_limit}, else: {:ok, [acc | output]}
     end
   end
 

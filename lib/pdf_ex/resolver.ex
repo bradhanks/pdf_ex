@@ -86,7 +86,7 @@ defmodule PdfEx.Resolver do
     case dict[:Length] do
       %PdfEx.COS.Reference{id: id, gen: gen} ->
         case do_resolve(doc, {id, gen}, depth + 1) do
-          {:ok, len} when is_integer(len) ->
+          {:ok, len} when is_integer(len) and len >= 0 ->
             resolved_dict = Map.put(dict, :Length, len)
 
             raw =

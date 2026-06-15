@@ -63,6 +63,15 @@ defmodule PdfEx.OTSessionTest do
     Session.close(id)
   end
 
+  test "submitting an op whose base_version is ahead of the session is rejected, not mis-applied" do
+    {id, doc, glyphs} = open_two_run()
+
+    {:ok, p} = OT.pending(doc, %Op.UpdateText{uid: run_first(glyphs, 0).id, text: "X"}, 5)
+    assert {:error, %PdfEx.Error{reason: :version_desync}} = Session.submit_op(id, p)
+    assert Session.version(id) == 0
+    Session.close(id)
+  end
+
   test "concurrent same-run deletes land on the correct shifted glyphs" do
     {:ok, doc} = PdfEx.open(PdfFixtures.abcde_run())
     {:ok, indexed} = Glyphs.index(doc)

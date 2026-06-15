@@ -13,6 +13,19 @@ defmodule PdfEx.SessionTest do
     {id, g.id}
   end
 
+  test "opening an explicit :id already in use errors and does not clobber the live snapshot" do
+    {:ok, doc1} = PdfEx.open(PdfFixtures.glyph_page())
+    {:ok, :dup} = Session.open(doc1, id: :dup)
+    {:ok, before} = Session.fetch(:dup)
+
+    {:ok, doc2} = PdfEx.open(PdfFixtures.glyph_page())
+    assert {:error, :already_open} = Session.open(doc2, id: :dup)
+
+    {:ok, after_attempt} = Session.fetch(:dup)
+    assert after_attempt == before
+    Session.close(:dup)
+  end
+
   test "open + fetch returns the seeded document (read bypasses the server)" do
     {id, _uid} = open_glyph_session()
     assert {:ok, %PdfEx.Document{}} = Session.fetch(id)

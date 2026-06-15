@@ -15,15 +15,24 @@ defmodule PdfEx.Session do
   @spec open(Document.t(), [{:id, doc_id()}]) :: {:ok, doc_id()} | {:error, term()}
   def open(%Document{} = doc, opts \\ []) do
     doc_id = Keyword.get_lazy(opts, :id, fn -> System.unique_integer([:positive]) end)
-    CacheOwner.put(doc_id, doc)
 
-    case DynamicSupervisor.start_child(
-           PdfEx.SessionSupervisor,
-           {DocumentSessionServer, document_id: doc_id}
-         ) do
-      {:ok, _pid} -> {:ok, doc_id}
-      {:error, {:already_started, _pid}} -> {:ok, doc_id}
-      {:error, reason} -> {:error, reason}
+    # Guard the caller-chosen :id path: seeding the cache before start would
+    # otherwise clobber a live session's snapshot while its server kept running.
+    case whereis(doc_id) do
+      pid when is_pid(pid) ->
+        {:error, :already_open}
+
+      nil ->
+        CacheOwner.put(doc_id, doc)
+
+        case DynamicSupervisor.start_child(
+               PdfEx.SessionSupervisor,
+               {DocumentSessionServer, document_id: doc_id}
+             ) do
+          {:ok, _pid} -> {:ok, doc_id}
+          {:error, {:already_started, _pid}} -> {:ok, doc_id}
+          {:error, reason} -> {:error, reason}
+        end
     end
   end
 

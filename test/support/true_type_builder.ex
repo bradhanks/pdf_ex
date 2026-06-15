@@ -25,10 +25,13 @@ defmodule PdfEx.Support.TrueTypeBuilder do
     loca = for o <- offsets, into: <<>>, do: <<div(o, 2)::16>>
     num_glyphs = length(glyphs)
 
-    head =
+    default_head =
       <<0x00010000::32, 0::32, 0::32, 0x5F0F3CF5::32, 0::16, 1000::16, 0::64, 0::64, 0::signed-16,
         0::signed-16, 0::signed-16, 0::signed-16, 0::16, 8::16, 2::signed-16, 0::signed-16,
         0::signed-16>>
+
+    # Tests may inject a hostile (e.g. truncated) head table to exercise guards.
+    head = Keyword.get(opts, :head, default_head)
 
     maxp = <<0x00010000::32, num_glyphs::16, 0::size(26)-unit(8)>>
 

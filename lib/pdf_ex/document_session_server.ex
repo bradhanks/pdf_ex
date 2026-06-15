@@ -25,7 +25,7 @@ defmodule PdfEx.DocumentSessionServer do
 
   @impl true
   def init(document_id),
-    do: {:ok, %{document_id: document_id, op_history: [], dirty_set: %{}, version: 0, log: []}}
+    do: {:ok, %{document_id: document_id, dirty_set: %{}, version: 0, log: []}}
 
   @impl true
   def handle_call({:apply, op}, _from, state) do
@@ -48,11 +48,19 @@ defmodule PdfEx.DocumentSessionServer do
          {:ok, updated} <- Op.apply_op(doc, op) do
       CacheOwner.put(state.document_id, updated)
 
-      {:reply, {:ok, op},
-       %{state | op_history: [op | state.op_history], dirty_set: updated.dirty_objects}}
+      {:reply, {:ok, op}, %{state | dirty_set: updated.dirty_objects}}
     else
       {:error, _} = err -> {:reply, err, state}
     end
+  end
+
+  defp do_submit(%{base_version: base} = _pending, state) when base > state.version do
+    # The client is ahead of the server — e.g. a crash reset version/log to 0
+    # while the cache kept the mutated doc (fix J is snapshot-only). Surface the
+    # desync instead of transforming against an empty log and mis-applying.
+    # TODO(roadmap): rehydrate version+log across restarts so post-crash OT
+    # submits transform correctly rather than being rejected.
+    {:reply, {:error, PdfEx.Error.new(:version_desync)}, state}
   end
 
   defp do_submit(pending, state) do

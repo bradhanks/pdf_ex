@@ -13,7 +13,8 @@ defmodule PdfEx.Font.Surgery do
 
   @spec subset_truetype(binary(), [non_neg_integer()]) :: {:ok, binary()} | {:error, atom()}
   def subset_truetype(font, keep_ids) when is_binary(font) and is_list(keep_ids) do
-    with {:ok, p} <- TrueType.parse(font) do
+    with {:ok, p} <- TrueType.parse(font),
+         :ok <- check_head(p) do
       keep = TrueType.closure(p, keep_ids)
       {glyf, offsets} = rebuild_glyf(p, keep)
       {loca, loc_format} = build_loca(offsets)
@@ -31,17 +32,21 @@ defmodule PdfEx.Font.Surgery do
   @doc "True if the font's head.checkSumAdjustment matches a fresh whole-font checksum."
   @spec valid_checksum?(binary()) :: boolean()
   def valid_checksum?(font) do
-    case TrueType.parse(font) do
-      {:ok, _} ->
-        {head_off, _} = table_location(font, "head")
-        stored = uint32_at(font, head_off + 8)
-        expected = @adjustment_magic - checksum(patch32(font, head_off + 8, 0)) &&& 0xFFFFFFFF
-        stored == expected
-
-      _ ->
-        false
+    with {:ok, _} <- TrueType.parse(font),
+         {head_off, _} when is_integer(head_off) and head_off + 12 <= byte_size(font) <-
+           table_location(font, "head") do
+      stored = uint32_at(font, head_off + 8)
+      expected = @adjustment_magic - checksum(patch32(font, head_off + 8, 0)) &&& 0xFFFFFFFF
+      stored == expected
+    else
+      _ -> false
     end
   end
+
+  # The head table must carry indexToLocFormat (offset 50, 2 bytes) and
+  # checkSumAdjustment (offset 8, 4 bytes) for surgery to rewrite them.
+  defp check_head(%{tables: %{"head" => head}}) when byte_size(head) >= 52, do: :ok
+  defp check_head(_), do: {:error, :malformed_font}
 
   defp rebuild_glyf(p, keep) do
     {chunks, offsets, _} =

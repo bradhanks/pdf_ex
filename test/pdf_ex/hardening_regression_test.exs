@@ -92,6 +92,72 @@ defmodule PdfEx.HardeningRegressionTest do
     end
   end
 
+  describe "negative indirect /Length (resolver.ex)" do
+    test "stream whose /Length resolves to a negative integer does not raise" do
+      pdf =
+        PdfBuilder.new()
+        |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+        |> PdfBuilder.add_object("<< /Type /Pages /Count 0 /Kids [] >>")
+        |> PdfBuilder.add_object("<< /Length 4 0 R >>\nstream\nBT ET\nendstream")
+        |> PdfBuilder.add_object("-5")
+        |> PdfBuilder.build()
+
+      {:ok, doc} = PdfEx.open(pdf)
+      assert {:ok, %Stream{}} = Resolver.resolve(doc, {3, 0})
+    end
+  end
+
+  describe "scalar (non-list) /Index in an xref stream (xref/stream_parser.ex)" do
+    test "a scalar /Index does not raise FunctionClauseError" do
+      payload = <<1, 0::32, 0::16>>
+
+      bin =
+        "1 0 obj\n<< /Type /XRef /Size 1 /W [1 4 2] /Index 5 " <>
+          "/Length #{byte_size(payload)} >>\nstream\n" <>
+          payload <> "\nendstream\nendobj"
+
+      assert {:ok, _entries, _dict} = StreamParser.parse(bin, 0)
+    end
+  end
+
+  describe "short TrueType head table (font/surgery.ex)" do
+    test "subset_truetype on a font with a < 52-byte head errors, not MatchError" do
+      alias PdfEx.Font.Surgery
+      alias PdfEx.Support.TrueTypeBuilder, as: TT
+
+      font = TT.build(["", TT.simple_glyph("g1xx")], head: <<0, 1, 2>>)
+      assert {:error, :malformed_font} = Surgery.subset_truetype(font, [1])
+    end
+
+    test "valid_checksum? on a font with a truncated head returns false, not a raise" do
+      alias PdfEx.Font.Surgery
+      alias PdfEx.Support.TrueTypeBuilder, as: TT
+
+      font = TT.build(["", TT.simple_glyph("g1xx")], head: <<0, 1, 2>>)
+      assert Surgery.valid_checksum?(font) == false
+    end
+  end
+
+  describe "decompression bomb cap (filter/flate_decode.ex)" do
+    test "output exceeding the configured cap returns an error, not OOM" do
+      alias PdfEx.Filter.FlateDecode
+
+      original = Application.get_env(:pdf_ex, :max_decompressed_bytes)
+      Application.put_env(:pdf_ex, :max_decompressed_bytes, 1_000)
+      on_exit(fn -> restore_env(:max_decompressed_bytes, original) end)
+
+      compressed = :zlib.compress(:binary.copy(<<0>>, 100_000))
+      assert {:error, :decompression_limit} = FlateDecode.decode(compressed, nil)
+    end
+
+    test "output within the cap still decodes" do
+      alias PdfEx.Filter.FlateDecode
+
+      compressed = :zlib.compress("hello world")
+      assert {:ok, "hello world"} = FlateDecode.decode(compressed, nil)
+    end
+  end
+
   # ---------------------------------------------------------------------------
   # pdf_ex.ex / page_tree.ex — non-dict /Root and /Pages must error, not raise
   # ---------------------------------------------------------------------------
@@ -351,4 +417,7 @@ defmodule PdfEx.HardeningRegressionTest do
 
   defp nesting_depth({:array, l}), do: nesting_depth(l)
   defp nesting_depth(_), do: 0
+
+  defp restore_env(key, nil), do: Application.delete_env(:pdf_ex, key)
+  defp restore_env(key, value), do: Application.put_env(:pdf_ex, key, value)
 end
