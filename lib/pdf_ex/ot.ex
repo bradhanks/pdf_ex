@@ -34,6 +34,7 @@ defmodule PdfEx.OT do
     defstruct [:kind, :addr, :base_version, :x, :y, :text]
   end
 
+  @doc "Resolves a glyph `uid` to its stable `Addr` (immune to the seq-based UID renumbering a text edit causes)."
   @spec address(Document.t(), binary()) :: {:ok, Addr.t()} | {:error, Error.t()}
   def address(%Document{} = doc, uid) do
     with {:ok, indexed} <- Glyphs.index(doc) do
@@ -47,6 +48,7 @@ defmodule PdfEx.OT do
     end
   end
 
+  @doc "Resolves a stable `Addr` back to the current glyph `uid` in `doc`."
   @spec resolve(Document.t(), Addr.t()) :: {:ok, binary()} | {:error, Error.t()}
   def resolve(%Document{} = doc, %Addr{} = addr) do
     with {:ok, indexed} <- Glyphs.index(doc) do
@@ -59,6 +61,7 @@ defmodule PdfEx.OT do
     end
   end
 
+  @doc "Builds a `Pending` op in stable-address space from `op`, tagged with the `base_version` it was built against."
   @spec pending(Document.t(), Op.t(), non_neg_integer()) ::
           {:ok, Pending.t()} | {:error, Error.t()}
   def pending(%Document{} = doc, op, base_version) do
@@ -83,6 +86,7 @@ defmodule PdfEx.OT do
     if run_key(a) == run_key(b), do: same_run(b, a), else: {:ok, b}
   end
 
+  @doc "Folds `transform/2` over the `applied` concurrent ops; short-circuits to `:noop` if any transform drops `pending`."
   @spec transform_against(Pending.t(), [Pending.t()]) :: {:ok, Pending.t()} | :noop
   def transform_against(%Pending{} = pending, applied) when is_list(applied) do
     Enum.reduce_while(applied, {:ok, pending}, fn a, {:ok, p} ->
@@ -95,20 +99,16 @@ defmodule PdfEx.OT do
 
   defp run_key(%Pending{addr: %Addr{contents_ref: c, op_index: o}}), do: {c, o}
 
-  # a = :update (whole-run rewrite) subsumes any same-run b.
   defp same_run(_b, %Pending{kind: :update}), do: :noop
 
-  # a = :delete
   defp same_run(%Pending{kind: :update} = b, %Pending{kind: :delete}), do: {:ok, b}
 
   defp same_run(%Pending{kind: kind} = b, %Pending{kind: :delete} = a)
        when kind in [:delete, :move],
        do: shift_after_delete(b, b.addr.glyph_idx, a.addr.glyph_idx)
 
-  # a = :move (position only; no count/idx change) — keep b (LWW for same glyph).
   defp same_run(b, %Pending{kind: :move}), do: {:ok, b}
 
-  # b's glyph relative to the deleted glyph: same -> gone; later -> shift down; earlier -> unchanged.
   defp shift_after_delete(_b, same, same), do: :noop
   defp shift_after_delete(b, b_idx, a_idx) when b_idx > a_idx, do: {:ok, dec_idx(b)}
   defp shift_after_delete(b, _b_idx, _a_idx), do: {:ok, b}
@@ -120,6 +120,7 @@ defmodule PdfEx.OT do
   defp decompose(%Op.UpdateText{uid: u, text: t}), do: {u, :update, %{text: t}}
   defp decompose(%Op.DeleteGlyph{uid: u}), do: {u, :delete, %{}}
 
+  @doc "Resolves a `Pending` back to a concrete `PdfEx.Op` against the current document."
   @spec materialize(Document.t(), Pending.t()) :: {:ok, Op.t()} | {:error, Error.t()}
   def materialize(%Document{} = doc, %Pending{} = p) do
     with {:ok, uid} <- resolve(doc, p.addr) do

@@ -1,12 +1,24 @@
 defmodule PdfEx.Serializer do
-  @moduledoc "Incremental-first PDF serializer. Lossless: untouched bytes are the output's prefix."
+  @moduledoc """
+  Serializes a `PdfEx.Document` back to PDF bytes, in one of two modes.
+
+    * `:incremental` (default) — **lossless**: edits are appended as a PDF
+      incremental update (matching the source's classic-table or xref-stream
+      style), so the original bytes are a byte-for-byte prefix of the output.
+      A document with no pending edits serializes back to its source verbatim.
+    * `:full` — rewrites a single clean revision (live objects renumbered,
+      references rewritten, `/ObjStm` and `/XRef` containers dropped, one xref,
+      no `/Prev`). Explicitly **not** byte-lossless; use it to compact away
+      accumulated revisions.
+  """
 
   alias PdfEx.{Document, Resolver}
   alias PdfEx.COS.{HexString, Reference, Stream}
   alias PdfEx.COS.Serializer, as: COS
   alias PdfEx.XRef.{Builder, StreamBuilder}
 
-  @spec serialize(Document.t(), keyword()) :: binary()
+  @doc "Serializes `doc` to PDF bytes. See the module doc for `:incremental` (default) vs `:full`."
+  @spec serialize(Document.t(), [{:mode, :incremental | :full}]) :: binary()
   def serialize(%Document{} = doc, opts \\ []) do
     mode = Keyword.get(opts, :mode, :incremental)
 
@@ -20,14 +32,10 @@ defmodule PdfEx.Serializer do
   defp serialize_mode(:full, doc, _opts), do: full_serialize(doc)
   defp serialize_mode(_incremental, doc, opts), do: do_serialize(doc, opts)
 
-  # fix A: nothing dirty -> original bytes verbatim.
   defp do_serialize(%Document{dirty_objects: d} = doc, _opts) when map_size(d) == 0,
     do: doc.source
 
   defp do_serialize(%Document{} = doc, _opts) do
-    # The update body must begin on a fresh line; sources commonly end at the
-    # final byte of %%EOF with no EOL. All appended offsets are computed
-    # against the padded prefix.
     source =
       if String.ends_with?(doc.source, ["\n", "\r"]),
         do: doc.source,
@@ -50,7 +58,6 @@ defmodule PdfEx.Serializer do
         end
       end)
 
-    # A hostile trailer can carry a non-integer /Size; treat it as absent.
     original_size =
       case doc.trailer[:Size] do
         s when is_integer(s) and s >= 0 -> s
@@ -87,10 +94,6 @@ defmodule PdfEx.Serializer do
     end
   end
 
-  # ---------------------------------------------------------------------------
-  # Full re-serialization (mode: :full) — one clean revision, NOT byte-lossless.
-  # ---------------------------------------------------------------------------
-
   defp full_serialize(%Document{} = doc) do
     version = pdf_version(doc.source)
     header = "%PDF-#{version}\n%\xFF\xFF\xFF\xFF\n"
@@ -123,8 +126,6 @@ defmodule PdfEx.Serializer do
       table <> "trailer\n#{COS.serialize_val(trailer)}\nstartxref\n#{xref_offset}\n%%EOF\n"
   end
 
-  # All live objects (xref_map ∪ dirty), resolved through the dirty overlay,
-  # sorted by old id, with /ObjStm and /XRef container streams dropped.
   defp collect_live(doc) do
     (Map.keys(doc.xref_map) ++ Map.keys(doc.dirty_objects))
     |> Enum.uniq()
@@ -159,8 +160,6 @@ defmodule PdfEx.Serializer do
 
   defp maybe_put_ref(map, _key, _other, _remap), do: map
 
-  # Deep-rewrite every %Reference{} to its remapped id. Dangling refs (not in
-  # the live set) pass through unchanged.
   defp remap_value(%Reference{id: id, gen: gen} = r, remap), do: Map.get(remap, {id, gen}, r)
 
   defp remap_value(%Stream{dictionary: d, raw_bytes: b}, remap),
@@ -187,8 +186,6 @@ defmodule PdfEx.Serializer do
 
   defp pdf_version(_), do: "1.7"
 
-  # Re-emit /ID as hex strings — always valid regardless of the raw bytes,
-  # which sidesteps the literal-vs-hex escaping ambiguity for binary IDs.
   defp put_id(trailer, [a, b]) when is_binary(a) and is_binary(b) do
     Map.put(trailer, :ID, [
       %HexString{value: Base.encode16(a)},

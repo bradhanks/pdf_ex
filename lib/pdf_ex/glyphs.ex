@@ -13,6 +13,10 @@ defmodule PdfEx.Glyphs do
   alias PdfEx.Content.Interpreter
   alias PdfEx.COS.{Reference, Stream}
 
+  @doc """
+  Builds (and memoizes) the per-page glyph list and the `uid_index` on the
+  document. Idempotent: returns the document unchanged if already indexed.
+  """
   @spec index(Document.t()) :: {:ok, Document.t()} | {:error, Error.t()}
   def index(%Document{glyphs: g, uid_index: u} = doc) when g != nil and u != nil, do: {:ok, doc}
 

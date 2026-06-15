@@ -29,6 +29,7 @@ defmodule PdfEx.Op do
 
   @type t :: MoveGlyph.t() | UpdateText.t() | DeleteGlyph.t()
 
+  @doc "Applies an operation to `doc`, routing to the matching pure edit function. Unknown ops return `{:error, :unknown_op}`."
   @spec apply_op(Document.t(), t() | term()) :: {:ok, Document.t()} | {:error, Error.t()}
   def apply_op(%Document{} = doc, %MoveGlyph{uid: uid, x: x, y: y}),
     do: Convert.apply_visual_mutation(doc, uid, %{x: x, y: y})

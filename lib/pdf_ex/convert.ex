@@ -1,8 +1,20 @@
 defmodule PdfEx.Convert do
   @moduledoc """
-  Projections of the document IDM. Phase 3: visual HTML — one absolutely
-  positioned `<span data-uid=...>` per glyph; `y_html = mediabox_height -
-  y_pdf - font_size`. Semantic mode is Tier 2.
+  HTML projections of a document, and the reverse (HTML edit → PDF text ops).
+
+  Two modes, both built off the glyph index:
+
+    * `:visual` — byte-faithful absolute layout, one `<span data-uid=...>` per
+      glyph (`y_html = mediabox_height - y_pdf - font_size`).
+    * `:semantic` — y-band row clustering classified into `<h1>`/`<h2>`/`<li>`/
+      `<p>` blocks carrying `data-uids` ranges (heuristic; best-effort for
+      rotated text).
+
+  Reverse mapping turns an edited semantic block back into per-run
+  `PdfEx.Op.UpdateText`s (`semantic_ops/3`) or applies them
+  (`apply_semantic_mutation/3`). `apply_visual_mutation/3` repositions one
+  glyph's run; its delta applies to a `Tm` matrix's translation components only
+  (documented limitation for scaled/rotated matrices).
   """
 
   alias PdfEx.{ContentEdit, Document, Error, Glyphs, Op, PageTree, Resolver}
@@ -12,7 +24,12 @@ defmodule PdfEx.Convert do
   @positioning_ops [:Td, :TD, :Tm]
   @show_ops [:Tj, :TJ, :"'", :"\""]
 
-  @spec to_html(Document.t(), keyword()) :: {:ok, binary()} | {:error, Error.t()}
+  @doc """
+  Renders the document to HTML. `mode: :visual` (default) is a byte-faithful
+  absolute layout; `mode: :semantic` emits classified `data-uid` blocks.
+  """
+  @spec to_html(Document.t(), [{:mode, :visual | :semantic}]) ::
+          {:ok, binary()} | {:error, Error.t()}
   def to_html(%Document{} = doc, opts \\ []) do
     case Keyword.get(opts, :mode, :visual) do
       :visual -> visual_html(doc)
@@ -86,11 +103,10 @@ defmodule PdfEx.Convert do
 
   defp ensure_uncompressed(dict) do
     if dict[:Filter] || dict[:F],
-      do: {:error, Error.new(:unsupported_filter, "Phase 3 patches uncompressed streams only")},
+      do: {:error, Error.new(:unsupported_filter, "uncompressed streams only")},
       else: :ok
   end
 
-  # The Nth show op's position comes from the nearest preceding Td/TD/Tm.
   defp find_positioning_op(ops, show_op_index) do
     show_positions =
       ops
@@ -111,8 +127,6 @@ defmodule PdfEx.Convert do
             {:error, Error.new(:unpatchable, "no Td/TD/Tm precedes this span")}
 
           pos_op ->
-            # Operand shape comes straight from the untrusted content stream;
-            # render_patched pattern-matches it, so reject bad arity here.
             if valid_positioning_operands?(pos_op),
               do: {:ok, pos_op},
               else: {:error, Error.new(:unpatchable, "malformed positioning operands")}
@@ -138,8 +152,6 @@ defmodule PdfEx.Convert do
     [{:number, a}, {:number, b}, {:number, c}, {:number, d}, {:number, e}, {:number, f}] =
       operands
 
-    # Delta applies to the translation components only (documented limitation
-    # for scaled/rotated matrices).
     Enum.map_join([a, b, c, d, e + dx, f + dy], " ", &fmt_num/1) <> " Tm"
   end
 
@@ -180,10 +192,6 @@ defmodule PdfEx.Convert do
     end
   end
 
-  # ---------------------------------------------------------------------------
-  # Semantic mode (§5.2)
-  # ---------------------------------------------------------------------------
-
   defp semantic_html(doc) do
     with {:ok, indexed} <- Glyphs.index(doc),
          {:ok, pages} <- PageTree.walk_pages(indexed) do
@@ -210,7 +218,6 @@ defmodule PdfEx.Convert do
     |> Enum.map_join("\n", &row_block(&1, median))
   end
 
-  # y-band clustering, mirrors Layout: sort top-to-bottom, group within tolerance.
   defp cluster_rows(glyphs) do
     glyphs
     |> Enum.sort_by(& &1.y, :desc)
@@ -247,7 +254,6 @@ defmodule PdfEx.Convert do
     ~s(<#{tag} data-uids="#{uids}">#{escape(text)}</#{tag}>)
   end
 
-  # Group glyphs by show_op_index, ordered by first (min-x) appearance.
   defp group_runs(ordered) do
     ordered
     |> Enum.group_by(& &1.show_op_index)
@@ -268,10 +274,6 @@ defmodule PdfEx.Convert do
     sorted = glyphs |> Enum.map(& &1.font_size) |> Enum.sort()
     Enum.at(sorted, div(length(sorted), 2))
   end
-
-  # ---------------------------------------------------------------------------
-  # Reverse text mapping (§5.3)
-  # ---------------------------------------------------------------------------
 
   @doc """
   Plans the per-run `Op.UpdateText`s that turn the block named by `uids` into
@@ -310,7 +312,6 @@ defmodule PdfEx.Convert do
           {:ok, Document.t()} | {:error, Error.t()}
   def apply_semantic_mutation(%Document{} = doc, uids, new_text) when is_binary(new_text) do
     with {:ok, ops} <- semantic_ops(doc, uids, new_text) do
-      # semantic_ops returns ops in ascending run order; reverse = descending.
       ops
       |> Enum.reverse()
       |> Enum.reduce_while({:ok, doc}, fn op, {:ok, acc} ->
@@ -325,8 +326,6 @@ defmodule PdfEx.Convert do
   defp normalize_uids(uids) when is_list(uids), do: uids
   defp normalize_uids(uids) when is_binary(uids), do: String.split(uids, " ", trim: true)
 
-  # Group uids into runs (by show_op_index), in op order; each run carries a
-  # representative uid and its full decoded text.
   defp resolve_runs(indexed, uids) do
     grouped =
       uids
@@ -357,8 +356,6 @@ defmodule PdfEx.Convert do
     end
   end
 
-  # Walk the Myers diff, splitting new_text across runs. Separator spaces
-  # between runs are owned by no run (:sep) and never enter a run's buffer.
   defp split_new_text(runs, new_text) do
     owners = build_owners(runs)
     old_text = Enum.map_join(owners, "", fn {g, _o} -> g end)
@@ -372,8 +369,6 @@ defmodule PdfEx.Convert do
           :eq ->
             Enum.reduce(gs, {buffers, current, rest}, fn _g, {b, _cur, [{g, owner} | more]} ->
               case owner do
-                # Crossing a kept separator: content that follows belongs to
-                # the next run, so advance `current` past it.
                 {:sep, next} -> {b, next, more}
                 run_idx -> {Map.update(b, run_idx, g, &(&1 <> g)), run_idx, more}
               end
@@ -391,7 +386,6 @@ defmodule PdfEx.Convert do
     Enum.map(0..(length(runs) - 1), fn i -> Map.get(buffers, i, "") end)
   end
 
-  # [{grapheme, run_index | :sep}] over the run-joined old text.
   defp build_owners(runs) do
     last = length(runs) - 1
 
@@ -411,7 +405,6 @@ defmodule PdfEx.Convert do
 
   defp fmt(n) when is_integer(n), do: Integer.to_string(n)
 
-  # fmt_num never emits scientific notation; Float.to_string does.
   defp fmt(n) when is_float(n), do: fmt_num(n)
 
   defp escape(text) do

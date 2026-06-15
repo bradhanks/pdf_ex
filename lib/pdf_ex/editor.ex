@@ -6,13 +6,15 @@ defmodule PdfEx.Editor do
   `dirty_objects` carries only page-tree deltas; export is
   `PdfEx.Serializer.serialize/2`.
 
-  Reads go through `PdfEx.Resolver`, which overlays `dirty_objects`, so
-  operations compose: edit, then edit the edited document again.
+  Reads overlay `dirty_objects` (pending edits win), so operations compose:
+  edit, then edit the edited document again. Ancestor `/Count` is maintained on
+  every operation.
   """
 
   alias PdfEx.{Document, Error, PageTree, Resolver}
   alias PdfEx.COS.Reference
 
+  @doc "Deletes the 1-based `index`-th page, freeing its object losslessly (`:free`) and decrementing ancestor `/Count`."
   @spec delete_page(Document.t(), pos_integer()) :: {:ok, Document.t()} | {:error, Error.t()}
   def delete_page(%Document{} = doc, index) when is_integer(index) and index >= 1 do
     with {:ok, entries} <- walk(doc),
@@ -41,6 +43,7 @@ defmodule PdfEx.Editor do
 
   def delete_page(%Document{}, _index), do: {:error, Error.new(:page_index_out_of_range)}
 
+  @doc "Inserts the existing page object `page_ref` before 1-based position `at`, wiring `/Parent` and incrementing ancestor `/Count`."
   @spec insert_page(Document.t(), pos_integer(), Document.ref_key()) ::
           {:ok, Document.t()} | {:error, Error.t()}
   def insert_page(%Document{} = doc, at, {_id, _gen} = page_ref)
@@ -79,8 +82,8 @@ defmodule PdfEx.Editor do
   Flat trees (all pages direct kids of the root /Pages node) get a minimal
   rewrite of the root /Kids only. Nested trees are flattened under the root:
   intermediate /Pages nodes are freed and every page's /Parent is rewired.
-  Limitation: pages relying on attributes inherited from a freed intermediate
-  node lose them (documented Phase 2 limitation).
+  Attributes a page inherited from a freed intermediate node are materialized
+  onto the page so nothing is lost.
   """
   @spec reorder_pages(Document.t(), [pos_integer()]) ::
           {:ok, Document.t()} | {:error, Error.t()}
@@ -105,10 +108,6 @@ defmodule PdfEx.Editor do
 
   def reorder_pages(%Document{}, _), do: {:error, Error.new(:invalid_permutation)}
 
-  # ---------------------------------------------------------------------------
-  # Private
-  # ---------------------------------------------------------------------------
-
   defp walk(doc) do
     case PageTree.walk_refs(doc) do
       {:ok, entries} -> {:ok, entries}
@@ -124,8 +123,6 @@ defmodule PdfEx.Editor do
 
   defp count_of(node, kids), do: node[:Count] || length(kids)
 
-  # Adjust /Count on every higher ancestor, reading through both the
-  # in-progress dirty accumulator and the document's existing overlay.
   defp bump_counts(dirty, doc, refs, delta) do
     Enum.reduce(refs, dirty, fn ref, acc ->
       node =
@@ -160,8 +157,6 @@ defmodule PdfEx.Editor do
     end
   end
 
-  # Empty tree: append to the root /Pages node. Otherwise insert relative to
-  # the page currently at `at` (before it), or after the last page on append.
   defp insertion_point(doc, [], _at) do
     {:ok, root_ref} = PageTree.root_pages_ref(doc)
     {root_ref, [], fn kids, ref -> kids ++ [ref] end}
@@ -211,9 +206,6 @@ defmodule PdfEx.Editor do
       |> Enum.uniq()
       |> Enum.reject(&(&1 == root_ref))
 
-    # Pages about to lose their intermediate ancestors must carry the
-    # attributes they inherited from them. walk_pages resolves inheritance
-    # in the same document order as walk_refs entries.
     resolved_by_ref =
       case PageTree.walk_pages(doc) do
         {:ok, pages} -> Map.new(pages, fn p -> {p.id, p} end)

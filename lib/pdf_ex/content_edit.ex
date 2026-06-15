@@ -1,11 +1,11 @@
 defmodule PdfEx.ContentEdit do
   @moduledoc """
-  Run-level text replacement (Tier 2, phase T2.1).
+  Run-level text replacement.
 
   `replace_text/3` swaps the entire string of the show op (`Tj`/`TJ`)
-  containing a glyph UID. It is a token-span patch over
-  `PdfEx.Content.Tokens.parse_ops/1` regions — the untouched remainder of the
-  stream is never regenerated — and marks only the `/Contents` object dirty.
+  containing a glyph UID. It is a token-span patch over the parsed
+  content-stream operator list — the untouched remainder of the stream is never
+  regenerated — and marks only the `/Contents` object dirty.
 
   Width compensation (spec D5): `Td`/`TD`/`Tm`/`T*`/`'`/`"` all reset the text
   matrix from the line matrix, so a follower positioned by any of them does
@@ -22,13 +22,8 @@ defmodule PdfEx.ContentEdit do
   alias PdfEx.COS.{PdfString, Reference, Stream}
   alias PdfEx.Font.{CIDMetrics, Decoder, Loader, Metrics}
 
-  # Show ops the interpreter counts in show_op_index (matches Interpreter).
   @show_ops [:Tj, :TJ, :"'", :"\""]
-  # Patchable show ops (', " deferred to a later phase).
   @patchable [:Tj, :TJ]
-  # Operators that, when reached first after the edited op, decide drift: a
-  # pure show op drifts; anything that resets the line matrix (or ends the
-  # block) does not.
   @drift_followers [:Tj, :TJ]
   @line_reset [:Td, :TD, :Tm, :"T*", :"'", :"\"", :ET]
   @barriers @drift_followers ++ @line_reset
@@ -40,7 +35,6 @@ defmodule PdfEx.ContentEdit do
       current_text = Decoder.decode(run_bytes(ctx.target), ctx.decoder)
 
       if new_text == current_text do
-        # No textual change: leave dirty_objects untouched (fix A short-circuit).
         {:ok, ctx.indexed}
       else
         do_replace(ctx, new_text)
@@ -73,11 +67,6 @@ defmodule PdfEx.ContentEdit do
     end
   end
 
-  # ---------------------------------------------------------------------------
-  # Replacement
-  # ---------------------------------------------------------------------------
-
-  # Resolves a uid into everything an edit needs, validating all guards once.
   defp locate(doc, uid) do
     with {:ok, indexed} <- Glyphs.index(doc),
          {:ok, contents_ref, op_index, glyph} <- lookup(indexed, uid),
@@ -142,10 +131,6 @@ defmodule PdfEx.ContentEdit do
     end
   end
 
-  # `[<token> K] TJ` when a consecutive show op would drift; else the minimal
-  # form matching the source op. `token` is the already-wrapped string operand
-  # (`(literal)` or `<hex>`). K (glyph-space kern) subtracts exactly the advance
-  # delta, restoring the post-run text matrix.
   defp build_replacement(target, ops, target_pos, token, delta, font_size) do
     if delta != 0.0 and font_size != 0.0 and drift_follower?(ops, target_pos) do
       k = delta * 1000.0 / font_size
@@ -157,8 +142,6 @@ defmodule PdfEx.ContentEdit do
       end
     end
   end
-
-  # Encoding strategy ---------------------------------------------------------
 
   defp encode(%{kind: :cid, decoder: d}, text), do: Decoder.encode_cid(d, text)
   defp encode(%{decoder: d}, text), do: Decoder.encode(d, text)
@@ -187,10 +170,6 @@ defmodule PdfEx.ContentEdit do
     end
   end
 
-  # ---------------------------------------------------------------------------
-  # Advance math
-  # ---------------------------------------------------------------------------
-
   defp run_advance(enc, %{operator: :Tj, operands: [{t, s}]}, fs)
        when t in [:literal_string, :hex_string],
        do: advance_sum(enc, s, fs)
@@ -204,10 +183,6 @@ defmodule PdfEx.ContentEdit do
   end
 
   defp run_advance(_enc, _op, _fs), do: 0.0
-
-  # ---------------------------------------------------------------------------
-  # Lookup / resolution
-  # ---------------------------------------------------------------------------
 
   defp lookup(doc, uid) do
     case doc.uid_index[uid] do
@@ -223,8 +198,6 @@ defmodule PdfEx.ContentEdit do
     end
   end
 
-  # Find the page owning this /Contents, then load the font keyed by the
-  # glyph's font_ref from that page's resources.
   defp font_for(doc, contents_ref, glyph) do
     with {:ok, pages} <- PageTree.walk_pages(doc),
          page when not is_nil(page) <-
@@ -270,10 +243,6 @@ defmodule PdfEx.ContentEdit do
     end
   end
 
-  # ---------------------------------------------------------------------------
-  # Guards
-  # ---------------------------------------------------------------------------
-
   defp guard_editable(%{cid: true}), do: :ok
 
   defp guard_editable(%{dict: %{Subtype: :Type0}}),
@@ -291,7 +260,7 @@ defmodule PdfEx.ContentEdit do
 
   defp ensure_uncompressed(dict) do
     if dict[:Filter] || dict[:F],
-      do: {:error, Error.new(:unsupported_filter, "T2.1 patches uncompressed streams only")},
+      do: {:error, Error.new(:unsupported_filter, "uncompressed streams only")},
       else: :ok
   end
 
@@ -310,10 +279,6 @@ defmodule PdfEx.ContentEdit do
   defp guard_patchable(%{operator: op}) when op in @patchable, do: :ok
   defp guard_patchable(_), do: {:error, Error.new(:unpatchable_show_op)}
 
-  # ---------------------------------------------------------------------------
-  # Helpers
-  # ---------------------------------------------------------------------------
-
   defp run_bytes(%{operator: :Tj, operands: [{t, s}]}) when t in [:literal_string, :hex_string],
     do: s
 
@@ -328,8 +293,6 @@ defmodule PdfEx.ContentEdit do
 
   defp run_bytes(_op), do: ""
 
-  # Fixed-point number formatting; never scientific notation (mirrors
-  # PdfEx.Convert.fmt_num — both emit operands into content streams).
   defp fmt_num(n) do
     rounded = Float.round(n / 1.0, 6)
 

@@ -11,13 +11,13 @@ projection, and collaboration engine. Unreleased pending a version bump.
 
 ### Added
 
-- **Real font metrics** (`PdfEx.Font.Metrics`): parse `/Widths` / `/FirstChar`
+- **Real font metrics** (PdfEx.Font.Metrics): parse `/Widths` / `/FirstChar`
   / `/MissingWidth` so glyph positions and run widths use true advances instead
   of the `font_size * 0.6` approximation.
 - **Run-level text editing** (`PdfEx.ContentEdit`): `replace_text/3`,
   `delete_glyph/2`, and `run_text/2` — token-span patches with width
   compensation; single-byte fonts and Type0 / **Identity-H** composite fonts
-  (`PdfEx.Font.CIDMetrics`, 2-byte decode/re-encode, hex emission).
+  (PdfEx.Font.CIDMetrics, 2-byte decode/re-encode, hex emission).
 - **Collaborative OTP shell**: `PdfEx.Session` (open/apply_op/fetch/close),
   `PdfEx.Op` operations, a supervised per-document `DocumentSessionServer`, and
   a `CacheOwner`-held snapshot cache that survives session crashes.
@@ -37,7 +37,7 @@ projection, and collaboration engine. Unreleased pending a version bump.
 
 - Internals prefer function-head pattern matching and guards over `cond`/`if`
   conditionals; the functional core stays pure and deterministic.
-- `PdfEx.Font.Loader` is the single source of truth for building a font's
+- PdfEx.Font.Loader is the single source of truth for building a font's
   decoder + metrics, used by both extraction and editing.
 
 ### Fixed

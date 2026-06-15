@@ -30,6 +30,7 @@ defmodule PdfEx do
   alias PdfEx.COS.{Lexer, Reference, Stream}
   alias PdfEx.Content.{Interpreter, Layout}
 
+  @doc "Opens PDF `data` into a `PdfEx.Document`. Malformed input returns `{:error, ...}`; encrypted PDFs are refused."
   @spec open(binary()) :: {:ok, Document.t()} | {:error, Error.t()}
   def open(data) when is_binary(data) do
     with :ok <- verify_header(data),
@@ -55,6 +56,7 @@ defmodule PdfEx do
     end
   end
 
+  @doc "Like `open/1` but returns the document directly and raises on failure."
   @spec open!(binary()) :: Document.t()
   def open!(data) do
     case open(data) do
@@ -66,12 +68,11 @@ defmodule PdfEx do
     end
   end
 
+  @doc "Returns the document's page count from the catalog's `/Pages` `/Count`."
   @spec page_count(Document.t()) :: {:ok, non_neg_integer()} | {:error, Error.t()}
   def page_count(%Document{} = doc) do
     root_ref = doc.trailer[:Root]
 
-    # Hostile files can point /Root or /Pages at scalars or streams; the
-    # plain-map guards keep the Access calls from raising.
     with %Reference{id: id, gen: gen} <- root_ref,
          {:ok, catalog} when is_map(catalog) and not is_struct(catalog) <-
            Resolver.resolve(doc, {id, gen}),
@@ -87,6 +88,7 @@ defmodule PdfEx do
     end
   end
 
+  @doc "Walks the page tree, returning the leaf pages in document order with inherited attributes resolved."
   @spec pages(Document.t()) :: {:ok, [PageTree.Page.t()]} | {:error, Error.t()}
   def pages(%Document{} = doc) do
     case PageTree.walk_pages(doc) do
@@ -95,6 +97,7 @@ defmodule PdfEx do
     end
   end
 
+  @doc "Extracts all text, in reading order, joined across pages by a page-break marker."
   @spec extract_text(Document.t()) :: {:ok, String.t()} | {:error, Error.t()}
   def extract_text(%Document{} = doc) do
     case pages(doc) do
@@ -112,6 +115,7 @@ defmodule PdfEx do
     end
   end
 
+  @doc "Extracts text from a single 1-based `page_number`."
   @spec extract_text(Document.t(), pos_integer()) :: {:ok, String.t()} | {:error, Error.t()}
   def extract_text(%Document{} = doc, page_number)
       when is_integer(page_number) and page_number >= 1 do
@@ -129,10 +133,6 @@ defmodule PdfEx do
         {:error, reason}
     end
   end
-
-  # ---------------------------------------------------------------------------
-  # Private
-  # ---------------------------------------------------------------------------
 
   defp extract_page_text(doc, page) do
     content_bytes =
@@ -153,10 +153,6 @@ defmodule PdfEx do
     Layout.reconstruct(fragments)
   end
 
-  # Classic xref tables begin with the `xref` keyword; PDF 1.5+ xref streams
-  # begin with an indirect-object header (a number). A number that does NOT
-  # parse as an xref stream is a mispointed classic startxref (the Walker
-  # recovers those), so the style is classic.
   defp detect_xref_style(data, startxref) do
     case Lexer.tokenize_next(data, startxref) do
       {:ok, {:keyword, :xref}, _} ->
@@ -176,9 +172,6 @@ defmodule PdfEx do
   defp verify_header(<<"%PDF-", _::binary>>), do: :ok
   defp verify_header(_), do: {:error, :not_a_pdf}
 
-  # Encryption is unsupported: fail clearly at open rather than returning
-  # garbage from every downstream string/stream read.
-  # Walker guarantees a map trailer.
   defp verify_unencrypted(trailer) do
     if Map.has_key?(trailer, :Encrypt), do: {:error, :encrypted_pdf}, else: :ok
   end

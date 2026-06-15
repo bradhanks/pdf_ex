@@ -14,6 +14,10 @@ defmodule PdfEx.Filter do
       bytes are useless undecoded.
     * `decode_lenient/1` — best-effort: any failure returns the raw bytes
       unchanged. For content extraction, where partial output beats none.
+
+  Indirect (`%PdfEx.COS.Reference{}`) `/DecodeParms` are treated as "no
+  parameters" rather than resolved (rare in practice; resolving would require
+  threading the document through every decode call).
   """
 
   alias PdfEx.COS.Stream
@@ -21,6 +25,7 @@ defmodule PdfEx.Filter do
 
   @type error_reason :: atom() | tuple()
 
+  @doc "Strictly decodes a stream's filter chain. Unsupported filters or decode failures return `{:error, reason}`."
   @spec decode(Stream.t()) :: {:ok, binary()} | {:error, error_reason()}
   def decode(%Stream{dictionary: dict, raw_bytes: bytes}) when is_map(dict) do
     filters = normalize_to_list(dict[:Filter] || dict[:F])
@@ -28,6 +33,7 @@ defmodule PdfEx.Filter do
     decode_chain(filters, bytes, parms)
   end
 
+  @doc "Best-effort decode: returns the decoded bytes, or the raw bytes unchanged on any failure."
   @spec decode_lenient(Stream.t()) :: binary()
   def decode_lenient(%Stream{raw_bytes: bytes} = stream) do
     case decode(stream) do
@@ -50,8 +56,6 @@ defmodule PdfEx.Filter do
   defp decode_chain([other | _rest], _bytes, _parms),
     do: {:error, {:unsupported_filter, other}}
 
-  # /DecodeParms may be shorter than the filter array (or absent entirely);
-  # missing entries mean "no parameters" for that stage.
   defp pop_parms([p | rest]), do: {p, rest}
   defp pop_parms([]), do: {nil, []}
 
@@ -59,9 +63,6 @@ defmodule PdfEx.Filter do
   defp normalize_to_list(list) when is_list(list), do: list
   defp normalize_to_list(single), do: [single]
 
-  # Indirect (%Reference{}) DecodeParms are not resolved here — that would
-  # require threading the Document through every decode call. They are rare
-  # in practice; treat them (and any other non-dict) as "no parameters".
   defp normalize_parms(parms) when is_map(parms) and not is_struct(parms), do: parms
   defp normalize_parms(_), do: nil
 end
