@@ -53,7 +53,7 @@ defmodule PdfEx.MixProject do
       groups_for_modules: [
         "Core API": [PdfEx, PdfEx.Document, PdfEx.Error],
         Editing: [PdfEx.Editor, PdfEx.ContentEdit, PdfEx.Convert, PdfEx.Glyphs],
-        "Collaboration (OTP)": [PdfEx.Session, PdfEx.Op, PdfEx.OT],
+        "Collaboration (OTP)": [PdfEx.Session, PdfEx.Op, PdfEx.Op.Behaviour, PdfEx.OT],
         Observability: [PdfEx.Telemetry],
         Serialization: [PdfEx.Serializer],
         "Object types": [
@@ -66,7 +66,7 @@ defmodule PdfEx.MixProject do
           PdfEx.PageTree.Page
         ],
         Fonts: [PdfEx.Font.Surgery],
-        Filters: [PdfEx.Filter]
+        Filters: [PdfEx.Filter, PdfEx.Filter.Codec]
       ]
     ]
   end

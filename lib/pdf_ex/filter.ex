@@ -20,8 +20,11 @@ defmodule PdfEx.Filter do
   threading the document through every decode call).
   """
 
-  alias PdfEx.COS.Stream
-  alias PdfEx.Filter.FlateDecode
+  alias PdfEx.COS.{Name, Stream}
+
+  # Built-in codecs. Additional ones are registered without editing this module:
+  #   config :pdf_ex, filter_codecs: [MyApp.LZWDecode]
+  @builtin_codecs [PdfEx.Filter.FlateDecode]
 
   @type error_reason :: atom() | tuple()
 
@@ -42,23 +45,32 @@ defmodule PdfEx.Filter do
     end
   end
 
-  # TODO(roadmap): extract a `PdfEx.Filter.Codec` behaviour (`decode/2`,
-  # `encode/2`, `names/0`) + a dispatch map so LZW/ASCII85/ASCIIHex/RunLength/DCT
-  # become new modules instead of new clauses here. Clarify predictor ownership
-  # (currently wired only inside FlateDecode) in the behaviour contract.
   defp decode_chain([], bytes, _parms), do: {:ok, bytes}
 
-  defp decode_chain([:FlateDecode | rest], bytes, parms_list) do
+  defp decode_chain([filter | rest], bytes, parms_list) do
     {parms, more} = pop_parms(parms_list)
 
-    case FlateDecode.decode(bytes, normalize_parms(parms)) do
-      {:ok, decoded} -> decode_chain(rest, decoded, more)
-      {:error, _} = err -> err
+    case Map.get(codecs(), filter_key(filter)) do
+      nil ->
+        {:error, {:unsupported_filter, filter}}
+
+      codec ->
+        case codec.decode(bytes, normalize_parms(parms)) do
+          {:ok, decoded} -> decode_chain(rest, decoded, more)
+          {:error, _} = err -> err
+        end
     end
   end
 
-  defp decode_chain([other | _rest], _bytes, _parms),
-    do: {:error, {:unsupported_filter, other}}
+  # name -> codec module, built-ins plus app-env registrations.
+  defp codecs do
+    (@builtin_codecs ++ Application.get_env(:pdf_ex, :filter_codecs, []))
+    |> Enum.flat_map(fn mod -> Enum.map(mod.names(), &{&1, mod}) end)
+    |> Map.new()
+  end
+
+  defp filter_key(%Name{value: v}), do: v
+  defp filter_key(other), do: other
 
   defp pop_parms([p | rest]), do: {p, rest}
   defp pop_parms([]), do: {nil, []}

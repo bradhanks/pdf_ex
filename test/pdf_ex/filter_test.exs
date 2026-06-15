@@ -1,9 +1,25 @@
+defmodule PdfEx.FilterTest.UpcaseCodec do
+  @moduledoc false
+  @behaviour PdfEx.Filter.Codec
+  def names, do: [:UpcaseDecode]
+  def decode(data, _parms), do: {:ok, String.upcase(data)}
+end
+
 defmodule PdfEx.FilterTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
   alias PdfEx.COS.Stream
   alias PdfEx.Filter
 
   defp stream(dict, bytes), do: %Stream{dictionary: dict, raw_bytes: bytes}
+
+  describe "codec extensibility" do
+    test "a codec registered via app env is dispatched without editing Filter" do
+      Application.put_env(:pdf_ex, :filter_codecs, [PdfEx.FilterTest.UpcaseCodec])
+      on_exit(fn -> Application.delete_env(:pdf_ex, :filter_codecs) end)
+
+      assert {:ok, "ABC"} = Filter.decode(stream(%{Filter: :UpcaseDecode}, "abc"))
+    end
+  end
 
   describe "decode/1" do
     test "no filter: raw bytes pass through" do

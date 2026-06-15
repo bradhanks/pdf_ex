@@ -1,3 +1,12 @@
+defmodule PdfEx.OpTest.NoOpOp do
+  @moduledoc false
+  @behaviour PdfEx.Op.Behaviour
+  defstruct [:tag]
+
+  @impl true
+  def apply_to(%__MODULE__{}, doc), do: {:ok, doc}
+end
+
 defmodule PdfEx.OpTest do
   use ExUnit.Case, async: true
 
@@ -34,5 +43,15 @@ defmodule PdfEx.OpTest do
   test "unknown op -> {:error, :unknown_op}" do
     {doc, _uid} = glyph_doc()
     assert {:error, %PdfEx.Error{reason: :unknown_op}} = Op.apply_op(doc, :nonsense)
+  end
+
+  test "a struct that does not implement the behaviour -> {:error, :unknown_op}" do
+    {doc, _uid} = glyph_doc()
+    assert {:error, %PdfEx.Error{reason: :unknown_op}} = Op.apply_op(doc, %PdfEx.COS.Reference{id: 1, gen: 0})
+  end
+
+  test "a new op implementing PdfEx.Op.Behaviour dispatches without editing Op" do
+    {doc, _uid} = glyph_doc()
+    assert {:ok, ^doc} = Op.apply_op(doc, %PdfEx.OpTest.NoOpOp{tag: :x})
   end
 end

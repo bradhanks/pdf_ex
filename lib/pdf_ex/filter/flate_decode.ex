@@ -1,13 +1,19 @@
 defmodule PdfEx.Filter.FlateDecode do
   @moduledoc false
 
+  @behaviour PdfEx.Filter.Codec
+
   alias PdfEx.Filter.Predictor
+
+  @impl true
+  def names, do: [:FlateDecode]
 
   # Hard ceiling on decompressed output to defuse decompression bombs (a few KB
   # of zeros inflate to GBs otherwise). Overridable via app env for environments
   # that legitimately handle very large streams.
   @default_max_output 200_000_000
 
+  @impl true
   @spec decode(binary(), map() | nil) :: {:ok, binary()} | {:error, atom()}
   def decode(data, decode_parms) do
     case decompress(data) do
