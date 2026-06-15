@@ -190,6 +190,24 @@ defmodule PdfEx.HardeningRegressionTest do
     end
   end
 
+  describe "non-numeric MediaBox element (convert.ex)" do
+    test "to_html does not raise when a MediaBox element is an indirect reference" do
+      pdf =
+        PdfBuilder.new()
+        |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+        |> PdfBuilder.add_object("<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
+        |> PdfBuilder.add_object(
+          "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 5 0 R] " <>
+            "/Resources << >> /Contents 4 0 R >>"
+        )
+        |> PdfBuilder.add_stream_object("BT ET")
+        |> PdfBuilder.build()
+
+      {:ok, doc} = PdfEx.open(pdf)
+      assert {:ok, _html} = Convert.to_html(doc)
+    end
+  end
+
   # ---------------------------------------------------------------------------
   # pdf_ex.ex / page_tree.ex — non-dict /Root and /Pages must error, not raise
   # ---------------------------------------------------------------------------

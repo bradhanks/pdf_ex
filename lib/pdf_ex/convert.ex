@@ -389,10 +389,13 @@ defmodule PdfEx.Convert do
     end)
   end
 
-  defp mediabox_height([_x0, y0, _x1, y1]), do: y1 - y0
+  # MediaBox elements are stored verbatim, so a non-numeric/indirect element
+  # (e.g. /MediaBox [0 0 612 5 0 R]) must fall back to the default page size
+  # rather than raise out of the public to_html/2.
+  defp mediabox_height([_x0, y0, _x1, y1]) when is_number(y0) and is_number(y1), do: y1 - y0
   defp mediabox_height(_), do: 792
 
-  defp mediabox_width([x0, _y0, x1, _y1]), do: x1 - x0
+  defp mediabox_width([x0, _y0, x1, _y1]) when is_number(x0) and is_number(x1), do: x1 - x0
   defp mediabox_width(_), do: 612
 
   defp fmt(n) when is_integer(n), do: Integer.to_string(n)
