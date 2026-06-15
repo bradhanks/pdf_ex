@@ -70,6 +70,10 @@ defmodule PdfEx.XRef.Table do
       <<obj_offset_str::binary-size(10), _sp1, gen_str::binary-size(5), _sp2, type>> =
         binary_part(bin, offset, @entry_fixed)
 
+      # TODO(roadmap): the {int, ""} guard requires the 10-/5-digit fields to be
+      # pure digits. A non-conformant producer that space-pads ("123       ")
+      # instead of zero-padding falls to the else clause and silently truncates
+      # the rest of the section. Trim the fields before parse to tolerate it.
       with {obj_offset, ""} <- Integer.parse(obj_offset_str),
            {gen, ""} <- Integer.parse(gen_str) do
         entry =

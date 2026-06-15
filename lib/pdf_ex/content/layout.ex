@@ -150,6 +150,10 @@ defmodule PdfEx.Content.Layout do
   end
 
   defp process_column_zone(spans, midpoint) do
+    # TODO(roadmap): List.first(span).x assumes a non-empty span. If the span
+    # clustering ever emits an empty chunk, this raises out of extract_text (a
+    # public read path that must never raise). Confirm reachability and guard
+    # nil (reject empty spans) — defensive, no failing fixture constructed yet.
     left_spans =
       Enum.filter(spans, fn span ->
         x = List.first(span).x

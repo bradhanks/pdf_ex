@@ -25,6 +25,12 @@ defmodule PdfEx.XRef.Walker do
           {:ok, new_entries, trailer, _next} ->
             merged = Map.merge(new_entries, entries)
             final_trailer = current_trailer || trailer
+            # TODO(roadmap): hybrid-reference files (PDF 1.5 backward-compat)
+            # carry /XRefStm <offset> in the classic trailer pointing at a
+            # compressed xref stream that holds entries for object-stream
+            # members. We follow only /Prev, so those objects are silently
+            # absent from the map -> pages/text come back empty/partial on
+            # common Acrobat hybrid output. Follow /XRefStm here too.
             prev = get_prev(trailer)
             walk(bin, prev, merged, final_trailer, depth + 1)
 
