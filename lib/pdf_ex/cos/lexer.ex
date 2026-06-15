@@ -93,10 +93,29 @@ defmodule PdfEx.COS.Lexer do
   defp parse_name(bin, offset, acc) do
     <<char>> = binary_part(bin, offset, 1)
 
-    if char <= 32 or char in @delimiters do
-      {:ok, {:name, finish_name(acc)}, offset}
+    cond do
+      char <= 32 or char in @delimiters ->
+        {:ok, {:name, finish_name(acc)}, offset}
+
+      # #xx is a 2-hex-digit escape for a name character (ISO 32000 §7.3.5).
+      char == ?# and hex_escape(bin, offset) != :error ->
+        {byte, next} = hex_escape(bin, offset)
+        parse_name(bin, next, [byte | acc])
+
+      true ->
+        parse_name(bin, offset + 1, [char | acc])
+    end
+  end
+
+  defp hex_escape(bin, offset) do
+    if offset + 3 <= byte_size(bin) do
+      <<?#, h1, h2>> = binary_part(bin, offset, 3)
+
+      if hex_digit?(h1) and hex_digit?(h2),
+        do: {hex_value(h1) * 16 + hex_value(h2), offset + 3},
+        else: :error
     else
-      parse_name(bin, offset + 1, [char | acc])
+      :error
     end
   end
 
@@ -132,6 +151,10 @@ defmodule PdfEx.COS.Lexer do
 
   defp hex_digit?(c),
     do: (c >= ?0 and c <= ?9) or (c >= ?a and c <= ?f) or (c >= ?A and c <= ?F)
+
+  defp hex_value(c) when c >= ?0 and c <= ?9, do: c - ?0
+  defp hex_value(c) when c >= ?a and c <= ?f, do: c - ?a + 10
+  defp hex_value(c) when c >= ?A and c <= ?F, do: c - ?A + 10
 
   defp parse_literal_string(_bin, _offset, _depth, _acc) when false, do: :unreachable
 

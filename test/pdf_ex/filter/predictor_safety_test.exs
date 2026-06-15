@@ -6,6 +6,22 @@ defmodule PdfEx.Filter.PredictorSafetyTest do
   # Hostile or malformed Predictor/Columns/Colors must never raise —
   # unusable parameters degrade to passing the data through unchanged.
 
+  test "TIFF Predictor 2 reverses horizontal differencing (1 color)" do
+    # original row 10,20,25 -> diffs 10,10,5
+    assert Predictor.decode(<<10, 10, 5>>, 2, 3, 1) == <<10, 20, 25>>
+  end
+
+  test "TIFF Predictor 2 differences per-component (2 colors) and resets per row" do
+    # 2 columns, 2 colors (bpp 2): pixel0 = (10,20), pixel1 = (13,24)
+    # diffs: 10,20, (13-10)=3,(24-20)=4 ; second row independent
+    assert Predictor.decode(<<10, 20, 3, 4, 1, 2, 0, 0>>, 2, 2, 2) ==
+             <<10, 20, 13, 24, 1, 2, 1, 2>>
+  end
+
+  test "TIFF Predictor 2 wraps modulo 256" do
+    assert Predictor.decode(<<250, 10>>, 2, 2, 1) == <<250, 4>>
+  end
+
   test "negative Columns does not crash" do
     assert Predictor.decode(<<0, 1, 2, 3>>, 10, -5, 1) == <<0, 1, 2, 3>>
   end

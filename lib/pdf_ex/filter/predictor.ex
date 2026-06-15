@@ -23,10 +23,38 @@ defmodule PdfEx.Filter.Predictor do
     end
   end
 
-  # TODO(roadmap): TIFF Predictor 2 (horizontal differencing) is a legal
-  # /DecodeParms value but falls through here returning still-differenced bytes
-  # (silent wrong-data for predictor-2 xref/object streams). Implement it.
+  # TIFF Predictor 2: horizontal differencing, no per-row filter byte. Each
+  # sample is the difference from the same component in the previous pixel;
+  # differencing resets at row boundaries. Assumes 8-bit components (the decode
+  # API carries Colors but not BitsPerComponent — the same assumption the PNG
+  # path makes; structural xref/object streams are always 8-bit).
+  def decode(data, 2, columns, colors) when is_integer(columns) and columns > 0 do
+    bpp = if is_integer(colors), do: max(1, colors), else: 1
+    undiff_rows(data, columns * bpp, bpp, [])
+  end
+
   def decode(data, _predictor, _columns, _colors), do: data
+
+  defp undiff_rows(<<>>, _row_bytes, _bpp, acc), do: IO.iodata_to_binary(Enum.reverse(acc))
+
+  defp undiff_rows(data, row_bytes, bpp, acc) do
+    take = min(row_bytes, byte_size(data))
+    <<row::binary-size(take), rest::binary>> = data
+    undiff_rows(rest, row_bytes, bpp, [undiff_row(row, bpp) | acc])
+  end
+
+  defp undiff_row(row, bpp) do
+    row
+    |> :binary.bin_to_list()
+    |> Enum.with_index()
+    |> Enum.map_reduce(<<>>, fn {x, i}, acc ->
+      left = if i >= bpp, do: :binary.at(acc, i - bpp), else: 0
+      recon = bx(x, left)
+      {recon, <<acc::binary, recon>>}
+    end)
+    |> elem(0)
+    |> :binary.list_to_bin()
+  end
 
   defp reconstruct_rows(data, stride, _bpp, _row_bytes, acc, _prior)
        when byte_size(data) < stride do

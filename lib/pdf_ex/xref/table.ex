@@ -70,12 +70,11 @@ defmodule PdfEx.XRef.Table do
       <<obj_offset_str::binary-size(10), _sp1, gen_str::binary-size(5), _sp2, type>> =
         binary_part(bin, offset, @entry_fixed)
 
-      # TODO(roadmap): the {int, ""} guard requires the 10-/5-digit fields to be
-      # pure digits. A non-conformant producer that space-pads ("123       ")
-      # instead of zero-padding falls to the else clause and silently truncates
-      # the rest of the section. Trim the fields before parse to tolerate it.
-      with {obj_offset, ""} <- Integer.parse(obj_offset_str),
-           {gen, ""} <- Integer.parse(gen_str) do
+      # Trim before parsing so a non-conformant producer that space-pads the
+      # fixed-width fields ("123       ") is tolerated rather than silently
+      # truncating the rest of the section.
+      with {:ok, obj_offset} <- parse_int_field(obj_offset_str),
+           {:ok, gen} <- parse_int_field(gen_str) do
         entry =
           case type do
             ?n -> {:resolved, obj_offset}
@@ -93,6 +92,13 @@ defmodule PdfEx.XRef.Table do
       else
         _ -> {acc, offset}
       end
+    end
+  end
+
+  defp parse_int_field(field) do
+    case field |> String.trim() |> Integer.parse() do
+      {n, ""} -> {:ok, n}
+      _ -> :error
     end
   end
 end

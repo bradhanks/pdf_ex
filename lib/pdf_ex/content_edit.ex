@@ -58,15 +58,19 @@ defmodule PdfEx.ContentEdit do
   def delete_glyph(%Document{} = doc, uid) do
     with {:ok, ctx} <- locate(doc, uid),
          {:glyph, _ref, _op, glyph_idx} <- ctx.indexed.uid_index[uid] do
-      run = Decoder.decode(run_bytes(ctx.target), ctx.decoder)
-      # TODO(roadmap): glyph_idx is a GLYPH index but List.delete_at indexes
-      # graphemes. They diverge when a glyph decodes to "" (unknown Differences
-      # name) or to multiple graphemes, so an out-of-range idx silently returns
-      # the run unchanged and reports {:ok, unchanged} as success — or deletes
-      # the wrong grapheme. Guard the range + align glyph/grapheme indexing
-      # (same root cause as the encode reverse-map TODO in font/decoder.ex).
-      shortened = run |> String.graphemes() |> List.delete_at(glyph_idx) |> Enum.join()
-      replace_text(ctx.indexed, uid, shortened)
+      graphemes = ctx.target |> run_bytes() |> Decoder.decode(ctx.decoder) |> String.graphemes()
+
+      # glyph_idx is a glyph index; graphemes can diverge from glyph count when a
+      # glyph decodes to "" (unknown Differences name) or multiple graphemes
+      # (same root cause as the encode reverse-map TODO in font/decoder.ex). An
+      # out-of-range index would silently no-op and falsely report success, so
+      # reject it rather than return {:ok, unchanged}.
+      if glyph_idx < length(graphemes) do
+        shortened = graphemes |> List.delete_at(glyph_idx) |> Enum.join()
+        replace_text(ctx.indexed, uid, shortened)
+      else
+        {:error, Error.new(:unpatchable)}
+      end
     else
       {:error, _} = err -> err
       _ -> {:error, Error.new(:unknown_uid)}

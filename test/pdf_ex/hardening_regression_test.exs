@@ -7,7 +7,7 @@ defmodule PdfEx.HardeningRegressionTest do
   use ExUnit.Case, async: true
 
   alias PdfEx.{Convert, Document, Error, Glyphs, PageTree, Resolver, Serializer}
-  alias PdfEx.COS.{Lexer, Reference, Stream}
+  alias PdfEx.COS.{Lexer, Name, Reference, Stream}
   alias PdfEx.COS.Serializer, as: COS
   alias PdfEx.Content.Tokens
   alias PdfEx.Support.PdfBuilder
@@ -333,6 +333,24 @@ defmodule PdfEx.HardeningRegressionTest do
       for bytes <- [<<13>>, <<13, 10>>, <<10, 13>>, "a\\b(c)", <<0, 255, 13>>] do
         out = COS.serialize_val(bytes)
         assert {:ok, {:literal_string, ^bytes}, _} = Lexer.tokenize_next(out, 0)
+      end
+    end
+  end
+
+  describe "name #xx escapes (cos/lexer.ex, cos/serializer.ex)" do
+    test "lexer decodes #xx escapes in names" do
+      assert {:ok, {:name, "A B"}, _} = Lexer.tokenize_next("/A#20B ", 0)
+      assert {:ok, {:name, "Pages"}, _} = Lexer.tokenize_next("/Pa#67es ", 0)
+    end
+
+    test "a lone # not followed by two hex digits stays literal" do
+      assert {:ok, {:name, "A#Z"}, _} = Lexer.tokenize_next("/A#Z ", 0)
+    end
+
+    test "serializer escapes special chars; names round-trip through the lexer" do
+      for value <- ["A B", "A#B", "a/b", "x(y)", "Type", "Helvetica"] do
+        out = COS.serialize_val(%Name{value: value})
+        assert {:ok, {:name, ^value}, _} = Lexer.tokenize_next(out <> " ", 0)
       end
     end
   end

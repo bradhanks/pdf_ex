@@ -18,6 +18,20 @@ defmodule PdfEx.XRef.TableLenientTest do
     assert trailer[:Size] == 3
   end
 
+  test "space-padded (non-conformant) offset fields parse instead of truncating" do
+    xref =
+      "xref\n0 3\n" <>
+        "0000000000 65535 f \n" <>
+        (String.pad_trailing("123", 10) <> " 00000 n \n") <>
+        "0000000052 00000 n \n" <>
+        "trailer\n<< /Size 3 /Root 1 0 R >>\n"
+
+    assert {:ok, entries, _trailer, _next} = Table.parse(xref, 0)
+    assert entries[{1, 0}] == {:resolved, 123}
+    # The section is not truncated: the entry after the padded one survives.
+    assert entries[{2, 0}] == {:resolved, 52}
+  end
+
   test "spec-conforming 20-byte entries still parse" do
     xref =
       "xref\n0 2\n" <>
