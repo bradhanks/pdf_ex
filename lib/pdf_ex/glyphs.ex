@@ -65,6 +65,10 @@ defmodule PdfEx.Glyphs do
     end
   end
 
+  # TODO(roadmap): index across ALL content streams. A page's /Contents is often
+  # an array of streams that concatenate as one; indexing only the first drops
+  # glyphs in later streams and makes extract_text (which joins all) and the
+  # glyph index disagree. Duplicated in ContentEdit.first_contents_ref/1 — unify.
   defp first_contents_ref(page) do
     case page.contents do
       [%Reference{id: id, gen: gen} | _] -> {id, gen}

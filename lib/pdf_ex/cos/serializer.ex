@@ -13,6 +13,12 @@ defmodule PdfEx.COS.Serializer do
   def serialize_val(%Stream{dictionary: d, raw_bytes: r}),
     do: serialize_val(d) <> "\nstream\n" <> r <> "\nendstream"
 
+  # TODO(roadmap): parsed names round-trip (the lexer keeps raw bytes, stopping
+  # at delimiters), but a name built via the editing API containing a space, #,
+  # or delimiter would emit unescaped invalid syntax — add #xx escaping here for
+  # inserted names. Likewise hex strings: the parser normalizes them to bare
+  # binaries, so they re-serialize as literal (...) rather than <...>; preserve
+  # surface form for byte-exact dirty-object round-trips.
   def serialize_val(%Name{value: v}), do: "/" <> to_string(v)
   def serialize_val(%LiteralString{value: v}), do: "(" <> PdfString.escape(v) <> ")"
   def serialize_val(%HexString{value: v}), do: "<" <> v <> ">"

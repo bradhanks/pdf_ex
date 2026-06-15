@@ -42,6 +42,10 @@ defmodule PdfEx.Filter do
     end
   end
 
+  # TODO(roadmap): extract a `PdfEx.Filter.Codec` behaviour (`decode/2`,
+  # `encode/2`, `names/0`) + a dispatch map so LZW/ASCII85/ASCIIHex/RunLength/DCT
+  # become new modules instead of new clauses here. Clarify predictor ownership
+  # (currently wired only inside FlateDecode) in the behaviour contract.
   defp decode_chain([], bytes, _parms), do: {:ok, bytes}
 
   defp decode_chain([:FlateDecode | rest], bytes, parms_list) do

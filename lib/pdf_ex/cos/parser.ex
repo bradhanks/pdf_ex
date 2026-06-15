@@ -194,6 +194,11 @@ defmodule PdfEx.COS.Parser do
     end
   end
 
+  # TODO(roadmap): this textual scan is the fallback when /Length is indirect
+  # (unresolvable at parse time). It can match an "endstream" byte-sequence
+  # inside binary stream payload and truncate early; the resolver later re-trims
+  # using the indirect length but only SHRINKS, so a too-short parse is not
+  # recovered. Defer stream-length resolution to a post-xref pass.
   defp find_endstream(bin, offset) do
     bin_size = byte_size(bin)
     needle = "endstream"

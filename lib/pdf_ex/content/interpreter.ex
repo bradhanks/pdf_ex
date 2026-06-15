@@ -290,6 +290,9 @@ defmodule PdfEx.Content.Interpreter do
     end
   end
 
+  # TODO(roadmap): `cm` concatenates the CTM; treating it as a no-op means
+  # rotated/translated/scaled coordinate systems are ignored, so layout and glyph
+  # positions are wrong for content that transforms the CTM. Track the CTM.
   defp execute_op(:cm, state), do: %{state | operand_stack: []}
   defp execute_op(:q, state), do: %{state | operand_stack: []}
   defp execute_op(:Q, state), do: %{state | operand_stack: []}

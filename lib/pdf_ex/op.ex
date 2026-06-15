@@ -40,5 +40,10 @@ defmodule PdfEx.Op do
   def apply_op(%Document{} = doc, %DeleteGlyph{uid: uid}),
     do: ContentEdit.delete_glyph(doc, uid)
 
+  # TODO(roadmap): replace this closed dispatch with an `Op` behaviour
+  # (`@callback apply(t, Document.t()) :: {:ok, Document.t()} | {:error, Error.t()}`)
+  # implemented per op-module, so adding a collaborative op (InsertText,
+  # SetColor, ...) is a new file rather than an edit to this clause and the three
+  # routing targets it hides (Convert/ContentEdit).
   def apply_op(%Document{}, _op), do: {:error, Error.new(:unknown_op)}
 end

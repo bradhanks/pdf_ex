@@ -211,6 +211,10 @@ defmodule PdfEx.ContentEdit do
     end
   end
 
+  # TODO(roadmap): only the first content stream is patched. If the addressed
+  # text lives in a later stream of an array /Contents, the show_op_index
+  # (computed against stream 1) targets the wrong run. Edit across the full
+  # concatenated stream set. Duplicated in Glyphs.first_contents_ref/1 — unify.
   defp first_contents_ref(page) do
     case page.contents do
       [%Reference{id: id, gen: gen} | _] -> {id, gen}

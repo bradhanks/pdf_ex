@@ -5,6 +5,13 @@ defmodule PdfEx.Content.Tokens do
 
   @max_array_depth 128
 
+  # TODO(roadmap): operators are `atom() | binary()` because the lexer interns
+  # them via String.to_existing_atom — the same lazy-load atom heisenbug as
+  # COS.Parser @known_names, but with no registry to protect them. A contributor
+  # matching `op.operator == :BDC` can pass in their test yet break by load
+  # order. Add a central @content_operators registry the lexer normalizes
+  # against (and promote this bare map to a struct with show?/run_bytes helpers
+  # so Convert/ContentEdit stop re-deriving operand shapes).
   @type op :: %{
           operator: atom() | binary(),
           operands: [term()],

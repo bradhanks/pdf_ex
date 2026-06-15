@@ -147,6 +147,11 @@ defmodule PdfEx.Font.Decoder do
 
   def parse_differences(_), do: %{}
 
+  # TODO(roadmap): this reverse map is non-injective — multiple codes/CIDs can
+  # share a Unicode value (ligatures, NBSP vs space, soft-hyphen), and keeping
+  # min(code) means decode∘encode need not round-trip to the source byte, so an
+  # edit can emit the wrong glyph. Make encoding /Encoding- and CIDToGIDMap-aware
+  # instead of inverting the to-Unicode table.
   defp reverse_map(decoder) do
     Enum.reduce(0..255, %{}, fn code, acc ->
       case String.graphemes(decode(<<code>>, decoder)) do
@@ -165,6 +170,10 @@ defmodule PdfEx.Font.Decoder do
   defp parse_encoding(_), do: {:standard, :win_ansi}
 
   defp normalize_base(:WinAnsiEncoding), do: :win_ansi
+  # TODO(roadmap): MacRomanEncoding/StandardEncoding pass through as raw atoms
+  # and then silently decode as latin1 — a no-op masquerading as support. Add
+  # real data-driven encoding tables (and the AGL for @glyph_map, currently ~12
+  # entries) behind a Font/Encoding behaviour selected by /Subtype.
   defp normalize_base(other), do: other
 
   defp decode_one_byte(bytes, to_unicode, encoding) do

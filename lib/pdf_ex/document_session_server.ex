@@ -81,6 +81,10 @@ defmodule PdfEx.DocumentSessionServer do
            %{
              state
              | version: v2,
+               # TODO(roadmap): `log` grows unbounded (and O(n) append) — every
+               # accepted submit is retained forever. Prune entries older than
+               # the oldest live client's base_version once we track connected
+               # clients; until then a long-lived session leaks Pending structs.
                log: state.log ++ [{v2, transformed}],
                dirty_set: updated.dirty_objects
            }}

@@ -23,6 +23,9 @@ defmodule PdfEx.Filter.Predictor do
     end
   end
 
+  # TODO(roadmap): TIFF Predictor 2 (horizontal differencing) is a legal
+  # /DecodeParms value but falls through here returning still-differenced bytes
+  # (silent wrong-data for predictor-2 xref/object streams). Implement it.
   def decode(data, _predictor, _columns, _colors), do: data
 
   defp reconstruct_rows(data, stride, _bpp, _row_bytes, acc, _prior)

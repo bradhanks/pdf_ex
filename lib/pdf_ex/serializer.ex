@@ -70,6 +70,11 @@ defmodule PdfEx.Serializer do
     new_size = max(original_size, highest_dirty_id + 1)
     prev = doc.revision_xref_offset
 
+    # TODO(roadmap): once encrypted-document editing is supported (open/1
+    # currently rejects /Encrypt), the appended trailer must carry /Encrypt
+    # forward — and any other producer-required keys (e.g. /XRefStm for hybrid
+    # files) — or the final revision becomes unreadable. Today's Map.take is
+    # safe only because such docs never reach serialization.
     trailer =
       doc.trailer
       |> Map.take([:Root, :Info])

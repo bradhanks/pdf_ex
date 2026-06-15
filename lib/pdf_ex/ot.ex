@@ -81,6 +81,11 @@ defmodule PdfEx.OT do
   Transforms `b` to apply after the already-applied concurrent `a` (same base).
   Returns `:noop` when `b`'s intent is subsumed. See the spec's locked matrix.
   """
+  # TODO(roadmap): transform_against composes `b` against already-transformed
+  # log entries rather than original-base ops — the classic TP1 trap. Pairwise
+  # cases hold, but >=3 concurrent same-run edits (e.g. adjacent deletes) are not
+  # proven convergent. Add a 3-client adjacent-delete property test and, if it
+  # diverges, transform against original-base ops with proper inclusion.
   @spec transform(Pending.t(), Pending.t()) :: {:ok, Pending.t()} | :noop
   def transform(%Pending{} = b, %Pending{} = a) do
     if run_key(a) == run_key(b), do: same_run(b, a), else: {:ok, b}
