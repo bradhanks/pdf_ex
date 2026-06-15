@@ -18,7 +18,7 @@ defmodule PdfEx.ContentEdit do
   """
 
   alias PdfEx.{Document, Error, Glyphs, PageTree, Resolver}
-  alias PdfEx.Content.Tokens
+  alias PdfEx.Content.{Number, Tokens}
   alias PdfEx.COS.{PdfString, Reference, Stream}
   alias PdfEx.Font.{CIDMetrics, Decoder, Loader, Metrics}
 
@@ -134,7 +134,7 @@ defmodule PdfEx.ContentEdit do
   defp build_replacement(target, ops, target_pos, token, delta, font_size) do
     if delta != 0.0 and font_size != 0.0 and drift_follower?(ops, target_pos) do
       k = delta * 1000.0 / font_size
-      "[" <> token <> " " <> fmt_num(k) <> "] TJ"
+      "[" <> token <> " " <> Number.format(k) <> "] TJ"
     else
       case target.operator do
         :Tj -> token <> " Tj"
@@ -292,12 +292,4 @@ defmodule PdfEx.ContentEdit do
   end
 
   defp run_bytes(_op), do: ""
-
-  defp fmt_num(n) do
-    rounded = Float.round(n / 1.0, 6)
-
-    if rounded == Float.round(rounded),
-      do: Integer.to_string(trunc(rounded)),
-      else: :erlang.float_to_binary(rounded, [:compact, decimals: 6])
-  end
 end

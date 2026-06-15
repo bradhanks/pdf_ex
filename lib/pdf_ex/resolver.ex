@@ -2,12 +2,27 @@ defmodule PdfEx.Resolver do
   @moduledoc false
 
   alias PdfEx.{Document, Filter, ObjectStream}
-  alias PdfEx.COS.{Parser, Stream}
+  alias PdfEx.COS.{Parser, Reference, Stream}
 
   @max_resolve_depth 32
 
   @spec resolve(Document.t(), Document.ref_key()) :: {:ok, any()} | {:error, any()}
   def resolve(doc, ref_key), do: do_resolve(doc, ref_key, 0)
+
+  @doc """
+  Resolves a value that may be an indirect `%Reference{}` to its target,
+  returning the value directly (or `nil` if it cannot be resolved); any
+  non-reference is passed through unchanged.
+  """
+  @spec deref(Document.t(), any()) :: any() | nil
+  def deref(%Document{} = doc, %Reference{id: id, gen: gen}) do
+    case resolve(doc, {id, gen}) do
+      {:ok, value} -> value
+      _ -> nil
+    end
+  end
+
+  def deref(%Document{}, value), do: value
 
   defp do_resolve(_doc, _ref_key, depth) when depth > @max_resolve_depth do
     {:error, :circular_reference}

@@ -2,15 +2,16 @@ defmodule PdfEx.Font.CIDMetrics do
   @moduledoc false
 
   alias PdfEx.{Document, Error, Resolver}
-  alias PdfEx.COS.Reference
 
   @type t :: %__MODULE__{widths: %{non_neg_integer() => number()}, default_width: number()}
   defstruct widths: %{}, default_width: 1000
 
   @spec from_descendant(Document.t(), map()) :: {:ok, t()} | {:error, Error.t()}
   def from_descendant(%Document{} = doc, dict) when is_map(dict) and not is_struct(dict) do
-    widths = parse_w(deref(doc, dict[:W]), %{})
-    {:ok, %__MODULE__{widths: widths, default_width: default_width(deref(doc, dict[:DW]))}}
+    widths = parse_w(Resolver.deref(doc, dict[:W]), %{})
+
+    {:ok,
+     %__MODULE__{widths: widths, default_width: default_width(Resolver.deref(doc, dict[:DW]))}}
   end
 
   def from_descendant(_doc, _dict), do: {:error, Error.new(:no_cid_widths)}
@@ -46,10 +47,4 @@ defmodule PdfEx.Font.CIDMetrics do
     do: Enum.reduce(cf..cl, acc, &Map.put(&2, &1, w))
 
   defp add_range(acc, _cf, _cl, _w), do: acc
-
-  defp deref(doc, %Reference{id: id, gen: gen}), do: ok_or_nil(Resolver.resolve(doc, {id, gen}))
-  defp deref(_doc, v), do: v
-
-  defp ok_or_nil({:ok, v}), do: v
-  defp ok_or_nil(_), do: nil
 end

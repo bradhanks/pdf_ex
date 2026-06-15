@@ -48,23 +48,14 @@ defmodule PdfEx.Font.Loader do
   defp identity_h?(_), do: false
 
   defp load_cid_metrics(doc, dict) do
-    with [first | _] <- deref(doc, dict[:DescendantFonts]),
-         desc when is_map(desc) <- deref(doc, first),
+    with [first | _] <- Resolver.deref(doc, dict[:DescendantFonts]),
+         desc when is_map(desc) <- Resolver.deref(doc, first),
          {:ok, m} <- CIDMetrics.from_descendant(doc, desc) do
       m
     else
       _ -> nil
     end
   end
-
-  defp deref(doc, %Reference{id: id, gen: gen}) do
-    case Resolver.resolve(doc, {id, gen}) do
-      {:ok, v} -> v
-      _ -> nil
-    end
-  end
-
-  defp deref(_doc, v), do: v
 
   defp load_to_unicode(doc, font_dict) do
     case font_dict[:ToUnicode] do

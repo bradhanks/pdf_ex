@@ -18,7 +18,7 @@ defmodule PdfEx.Convert do
   """
 
   alias PdfEx.{ContentEdit, Document, Error, Glyphs, Op, PageTree, Resolver}
-  alias PdfEx.Content.Tokens
+  alias PdfEx.Content.{Number, Tokens}
   alias PdfEx.COS.Stream
 
   @positioning_ops [:Td, :TD, :Tm]
@@ -145,22 +145,14 @@ defmodule PdfEx.Convert do
 
   defp render_patched(%{operator: op, operands: operands}, dx, dy) when op in [:Td, :TD] do
     [{:number, tx}, {:number, ty}] = operands
-    "#{fmt_num(tx + dx)} #{fmt_num(ty + dy)} #{op}"
+    "#{Number.format(tx + dx)} #{Number.format(ty + dy)} #{op}"
   end
 
   defp render_patched(%{operator: :Tm, operands: operands}, dx, dy) do
     [{:number, a}, {:number, b}, {:number, c}, {:number, d}, {:number, e}, {:number, f}] =
       operands
 
-    Enum.map_join([a, b, c, d, e + dx, f + dy], " ", &fmt_num/1) <> " Tm"
-  end
-
-  defp fmt_num(n) do
-    rounded = Float.round(n / 1.0, 6)
-
-    if rounded == Float.round(rounded),
-      do: Integer.to_string(trunc(rounded)),
-      else: PdfEx.COS.Serializer.serialize_val(rounded)
+    Enum.map_join([a, b, c, d, e + dx, f + dy], " ", &Number.format/1) <> " Tm"
   end
 
   defp visual_html(doc) do
@@ -405,7 +397,7 @@ defmodule PdfEx.Convert do
 
   defp fmt(n) when is_integer(n), do: Integer.to_string(n)
 
-  defp fmt(n) when is_float(n), do: fmt_num(n)
+  defp fmt(n) when is_float(n), do: Number.format(n)
 
   defp escape(text) do
     text

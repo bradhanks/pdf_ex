@@ -2,7 +2,6 @@ defmodule PdfEx.Font.Metrics do
   @moduledoc false
 
   alias PdfEx.{Document, Error, Resolver}
-  alias PdfEx.COS.Reference
 
   @heuristic_ratio 0.6
 
@@ -17,7 +16,12 @@ defmodule PdfEx.Font.Metrics do
   @spec from_font_dict(Document.t(), map()) :: {:ok, t()} | {:error, Error.t()}
   def from_font_dict(%Document{} = doc, font_dict)
       when is_map(font_dict) and not is_struct(font_dict) do
-    build(deref(doc, font_dict[:FirstChar]), deref(doc, font_dict[:Widths]), doc, font_dict)
+    build(
+      Resolver.deref(doc, font_dict[:FirstChar]),
+      Resolver.deref(doc, font_dict[:Widths]),
+      doc,
+      font_dict
+    )
   end
 
   def from_font_dict(_doc, _font_dict), do: {:error, Error.new(:no_font_widths)}
@@ -49,7 +53,8 @@ defmodule PdfEx.Font.Metrics do
     glyph_space / 1000.0 * font_size
   end
 
-  defp missing_width(doc, font_dict), do: descriptor_width(deref(doc, font_dict[:FontDescriptor]))
+  defp missing_width(doc, font_dict),
+    do: descriptor_width(Resolver.deref(doc, font_dict[:FontDescriptor]))
 
   defp descriptor_width(desc) when is_map(desc) and not is_struct(desc),
     do: width_value(desc[:MissingWidth])
@@ -58,10 +63,4 @@ defmodule PdfEx.Font.Metrics do
 
   defp width_value(w) when is_number(w), do: w
   defp width_value(_), do: 0
-
-  defp deref(doc, %Reference{id: id, gen: gen}), do: ok_or_nil(Resolver.resolve(doc, {id, gen}))
-  defp deref(_doc, v), do: v
-
-  defp ok_or_nil({:ok, v}), do: v
-  defp ok_or_nil(_), do: nil
 end

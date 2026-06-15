@@ -34,6 +34,7 @@ defmodule PdfEx.XRef.StreamParser do
         if w1 < 0 or w2 < 0 or w3 < 0 or w1 + w2 + w3 == 0 do
           {:error, :malformed_xref_stream_widths}
         else
+          widths = {w1, w2, w3}
           entry_size = w1 + w2 + w3
 
           index_pairs =
@@ -43,9 +44,7 @@ defmodule PdfEx.XRef.StreamParser do
 
           {entries, _} =
             Enum.reduce(index_pairs, {%{}, 0}, fn {first, count}, {acc, data_offset} ->
-              new_acc =
-                parse_section(data, data_offset, first, count, w1, w2, w3, entry_size, acc)
-
+              new_acc = parse_section(data, data_offset, first, count, widths, acc)
               {new_acc, data_offset + max(count, 0) * entry_size}
             end)
 
@@ -57,10 +56,10 @@ defmodule PdfEx.XRef.StreamParser do
     end
   end
 
-  defp parse_section(_data, _off, _first, count, _w1, _w2, _w3, _es, acc) when count <= 0,
-    do: acc
+  defp parse_section(_data, _off, _first, count, _widths, acc) when count <= 0, do: acc
 
-  defp parse_section(data, data_offset, first_id, count, w1, w2, w3, entry_size, acc) do
+  defp parse_section(data, data_offset, first_id, count, {w1, w2, w3} = widths, acc) do
+    entry_size = w1 + w2 + w3
     available = max(byte_size(data) - data_offset, 0)
     count = min(count, div(available, entry_size))
 
@@ -69,13 +68,13 @@ defmodule PdfEx.XRef.StreamParser do
     else
       Enum.reduce(0..(count - 1), acc, fn i, entries ->
         byte_pos = data_offset + i * entry_size
-        {{obj_id, gen}, entry} = parse_entry(data, byte_pos, first_id + i, w1, w2, w3)
+        {{obj_id, gen}, entry} = parse_entry(data, byte_pos, first_id + i, widths)
         Map.put(entries, {obj_id, gen}, entry)
       end)
     end
   end
 
-  defp parse_entry(data, byte_pos, obj_id, w1, w2, w3) do
+  defp parse_entry(data, byte_pos, obj_id, {w1, w2, w3}) do
     type = read_field(data, byte_pos, w1)
     field2 = read_field(data, byte_pos + w1, w2)
     field3 = read_field(data, byte_pos + w1 + w2, w3)
