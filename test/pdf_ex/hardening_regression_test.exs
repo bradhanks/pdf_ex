@@ -309,6 +309,19 @@ defmodule PdfEx.HardeningRegressionTest do
   # content/tokens.ex — array nesting depth must be bounded
   # ---------------------------------------------------------------------------
 
+  describe "content operator registry (content/tokens.ex)" do
+    test "standard operators (incl. ones the interpreter ignores) are registered as atoms" do
+      for op <- [:BDC, :EMC, :Tz, :Ts, :Do, :d0, :"f*", :"T*", :BX] do
+        assert op in Tokens.known_operators()
+      end
+    end
+
+    test "a registered operator lexes as an atom, not a binary" do
+      [op] = Tokens.parse_ops("/Span << >> BDC")
+      assert op.operator == :BDC
+    end
+  end
+
   describe "content-stream array nesting (content/tokens.ex)" do
     test "pathological nesting depth is capped" do
       bin = String.duplicate("[", 300) <> "1" <> String.duplicate("]", 300) <> " Tj"

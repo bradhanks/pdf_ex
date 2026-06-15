@@ -5,13 +5,34 @@ defmodule PdfEx.Content.Tokens do
 
   @max_array_depth 128
 
-  # TODO(roadmap): operators are `atom() | binary()` because the lexer interns
-  # them via String.to_existing_atom — the same lazy-load atom heisenbug as
-  # COS.Parser @known_names, but with no registry to protect them. A contributor
-  # matching `op.operator == :BDC` can pass in their test yet break by load
-  # order. Add a central @content_operators registry the lexer normalizes
-  # against (and promote this bare map to a struct with show?/run_bytes helpers
-  # so Convert/ContentEdit stop re-deriving operand shapes).
+  # Every standard PDF content-stream operator (ISO 32000 Table A.1), declared
+  # as literal atoms so they are interned at module load. The lexer interns
+  # operators via String.to_existing_atom, so without this registry an operator
+  # would only become an atom if some other module happened to load it first —
+  # the same lazy-load heisenbug as COS.Parser @known_names. A contributor who
+  # matches `op.operator == :BDC` is safe because :BDC is registered here; new
+  # operators must be added to this list (see `known_operators/0`).
+  @content_operators ~w(
+    w J j M d ri i gs q Q cm
+    m l c v y h re
+    S s f F f* B B* b b* n W W*
+    BT ET
+    Tc Tw Tz TL Tf Tr Ts
+    Td TD Tm T*
+    Tj TJ ' "
+    d0 d1
+    CS cs SC SCN sc scn G g RG rg K k
+    sh
+    BI ID EI
+    Do
+    MP DP BMC BDC EMC
+    BX EX
+  )a
+
+  @doc "Every content-stream operator the engine registers as an atom. Add new operators here."
+  @spec known_operators() :: [atom()]
+  def known_operators, do: @content_operators
+
   @type op :: %{
           operator: atom() | binary(),
           operands: [term()],
