@@ -47,4 +47,17 @@ defmodule PdfEx.XRef.TableLenientTest do
     xref = "xref\n0 1\nXXXXXXXXXX YYYYY n \ntrailer\n<< /Size 1 >>\n"
     assert {:error, :malformed_xref_table} = Table.parse(xref, 0)
   end
+
+  test "a negative offset entry parses leniently and is deref-safe (no later crash)" do
+    xref =
+      "xref\n0 2\n" <>
+        "0000000000 65535 f \n" <>
+        "-000000005 00000 n \n" <>
+        "trailer\n<< /Size 2 /Root 1 0 R >>\n"
+
+    # The section is not truncated and parsing does not raise. The negative
+    # offset is deref-safe because Lexer.tokenize_next guards offset < 0 (see
+    # the negative-lexer-offset regression test).
+    assert {:ok, _entries, _trailer, _next} = Table.parse(xref, 0)
+  end
 end

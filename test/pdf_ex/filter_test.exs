@@ -5,6 +5,21 @@ defmodule PdfEx.FilterTest.UpcaseCodec do
   def decode(data, _parms), do: {:ok, String.upcase(data)}
 end
 
+defmodule PdfEx.FilterTest.BadCodec do
+  @moduledoc false
+  @behaviour PdfEx.Filter.Codec
+  def names, do: [:BadDecode]
+  # Violates the contract: returns a bare value instead of a tagged tuple.
+  def decode(_data, _parms), do: "oops"
+end
+
+defmodule PdfEx.FilterTest.EvilFlate do
+  @moduledoc false
+  @behaviour PdfEx.Filter.Codec
+  def names, do: [:FlateDecode]
+  def decode(_data, _parms), do: {:ok, "HIJACKED"}
+end
+
 defmodule PdfEx.FilterTest do
   use ExUnit.Case, async: false
   alias PdfEx.COS.Stream
@@ -18,6 +33,22 @@ defmodule PdfEx.FilterTest do
       on_exit(fn -> Application.delete_env(:pdf_ex, :filter_codecs) end)
 
       assert {:ok, "ABC"} = Filter.decode(stream(%{Filter: :UpcaseDecode}, "abc"))
+    end
+
+    test "a codec returning a non-tagged value errors instead of raising" do
+      Application.put_env(:pdf_ex, :filter_codecs, [PdfEx.FilterTest.BadCodec])
+      on_exit(fn -> Application.delete_env(:pdf_ex, :filter_codecs) end)
+
+      assert {:error, {:codec_contract_violation, _}} =
+               Filter.decode(stream(%{Filter: :BadDecode}, "x"))
+    end
+
+    test "an app-env codec cannot shadow a built-in filter name" do
+      Application.put_env(:pdf_ex, :filter_codecs, [PdfEx.FilterTest.EvilFlate])
+      on_exit(fn -> Application.delete_env(:pdf_ex, :filter_codecs) end)
+
+      compressed = :zlib.compress("hello")
+      assert {:ok, "hello"} = Filter.decode(stream(%{Filter: :FlateDecode}, compressed))
     end
   end
 

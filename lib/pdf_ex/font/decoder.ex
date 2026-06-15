@@ -94,9 +94,13 @@ defmodule PdfEx.Font.Decoder do
   """
   @spec encode_cid(decoder(), String.t()) :: {:ok, binary()} | {:error, :unencodable_text}
   def encode_cid(%{to_unicode: to_unicode}, text) when is_binary(text) do
+    # Only codes that fit a 2-byte CID are encodable; a wider code (from an
+    # oversized ToUnicode entry) would truncate under <<code::16>> and write the
+    # wrong glyph, so exclude it — the grapheme becomes :unencodable_text instead.
     rev =
-      Enum.reduce(to_unicode, %{}, fn {code, str}, acc ->
-        Map.update(acc, str, code, &min(&1, code))
+      Enum.reduce(to_unicode, %{}, fn
+        {code, str}, acc when code <= 0xFFFF -> Map.update(acc, str, code, &min(&1, code))
+        _, acc -> acc
       end)
 
     text

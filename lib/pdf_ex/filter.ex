@@ -58,13 +58,18 @@ defmodule PdfEx.Filter do
         case codec.decode(bytes, normalize_parms(parms)) do
           {:ok, decoded} -> decode_chain(rest, decoded, more)
           {:error, _} = err -> err
+          # A registered codec that breaks the contract must not crash the
+          # engine (the no-raise invariant holds even for extension misuse).
+          _ -> {:error, {:codec_contract_violation, codec}}
         end
     end
   end
 
-  # name -> codec module, built-ins plus app-env registrations.
+  # name -> codec module. App-env codecs are listed before built-ins so that on
+  # a name collision Map.new keeps the LAST — i.e. a built-in (e.g. FlateDecode)
+  # can never be silently shadowed by a registration; app codecs only add names.
   defp codecs do
-    (@builtin_codecs ++ Application.get_env(:pdf_ex, :filter_codecs, []))
+    (Application.get_env(:pdf_ex, :filter_codecs, []) ++ @builtin_codecs)
     |> Enum.flat_map(fn mod -> Enum.map(mod.names(), &{&1, mod}) end)
     |> Map.new()
   end

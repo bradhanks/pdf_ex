@@ -19,8 +19,8 @@ defmodule PdfEx.COS.Lexer do
   @whitespace [?\s, ?\t, ?\r, ?\n, ?\0, ?\f]
   @delimiters [?(, ?), ?<, ?>, ?[, ?], ?{, ?}, ?/, ?%]
 
-  @spec tokenize_next(binary(), non_neg_integer()) :: result()
-  def tokenize_next(bin, offset) when offset >= byte_size(bin), do: :eof
+  @spec tokenize_next(binary(), integer()) :: result()
+  def tokenize_next(bin, offset) when offset < 0 or offset >= byte_size(bin), do: :eof
 
   def tokenize_next(bin, offset) do
     <<char>> = binary_part(bin, offset, 1)

@@ -350,6 +350,12 @@ defmodule PdfEx.HardeningRegressionTest do
     end
   end
 
+  describe "negative lexer offset (cos/lexer.ex)" do
+    test "tokenize_next on a negative offset returns :eof instead of raising" do
+      assert Lexer.tokenize_next("hello", -5) == :eof
+    end
+  end
+
   describe "name #xx escapes (cos/lexer.ex, cos/serializer.ex)" do
     test "lexer decodes #xx escapes in names" do
       assert {:ok, {:name, "A B"}, _} = Lexer.tokenize_next("/A#20B ", 0)
