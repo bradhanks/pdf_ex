@@ -1,10 +1,5 @@
 defmodule PdfEx.Font.CIDMetrics do
-  @moduledoc """
-  CID font horizontal metrics from a descendant CIDFont's `/W` array + `/DW`
-  default. `/W` is a sequence of either `c [w1 w2 …]` (consecutive CIDs from c)
-  or `c_first c_last w` (uniform width over the range). Glyph-space units
-  (1000/em); `advance_of/3` scales to text space.
-  """
+  @moduledoc false
 
   alias PdfEx.{Document, Error, Resolver}
   alias PdfEx.COS.Reference
@@ -29,7 +24,6 @@ defmodule PdfEx.Font.CIDMetrics do
   def advance_of(%__MODULE__{} = m, cid, font_size),
     do: Map.get(m.widths, cid, m.default_width) / 1000.0 * font_size
 
-  # c [w1 w2 ...] -> CIDs c, c+1, ... get the listed widths
   defp parse_w([c, list | rest], acc) when is_integer(c) and is_list(list) do
     acc =
       list
@@ -42,7 +36,6 @@ defmodule PdfEx.Font.CIDMetrics do
     parse_w(rest, acc)
   end
 
-  # c_first c_last w -> uniform width over the inclusive range
   defp parse_w([cf, cl, w | rest], acc)
        when is_integer(cf) and is_integer(cl) and is_number(w),
        do: parse_w(rest, add_range(acc, cf, cl, w))

@@ -1,5 +1,5 @@
 defmodule PdfEx.XRef.StreamBuilder do
-  @moduledoc "Builds a PDF 1.5+ xref stream object for an incremental update."
+  @moduledoc false
 
   alias PdfEx.COS.{Stream, Name}
 

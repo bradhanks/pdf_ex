@@ -1,11 +1,5 @@
 defmodule PdfEx.Content.Layout do
-  @moduledoc """
-  Column-aware reading-order layout engine.
-
-  Clusters TextFragments into rows by Y position, detects horizontal column
-  gaps, and reconstructs text in top-to-bottom, left-to-right reading order.
-  Full-width spans (headers, captions) are separated from multi-column zones.
-  """
+  @moduledoc false
 
   alias PdfEx.Content.Interpreter.TextFragment
 

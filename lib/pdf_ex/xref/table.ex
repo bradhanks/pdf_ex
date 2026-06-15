@@ -1,15 +1,5 @@
 defmodule PdfEx.XRef.Table do
-  @moduledoc """
-  Parses traditional (pre-1.5) cross-reference tables.
-
-  Format:
-      xref
-      <first_id> <count>
-      <20-byte entries>
-      ...
-      trailer
-      << dict >>
-  """
+  @moduledoc false
 
   alias PdfEx.COS.{Lexer, Parser}
 

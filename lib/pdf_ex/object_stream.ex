@@ -1,12 +1,5 @@
 defmodule PdfEx.ObjectStream do
-  @moduledoc """
-  Decapsulates objects stored inside compressed object streams (/ObjStm).
-
-  An ObjStm contains a header of N pairs `[obj_num, rel_offset]` followed by
-  the actual object data starting at the `/First` byte offset.
-  `target_index` is the 0-based sequential position within the stream
-  (as stored in the xref entry's third field).
-  """
+  @moduledoc false
 
   alias PdfEx.COS.{Lexer, Parser}
 

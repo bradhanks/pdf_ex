@@ -1,13 +1,5 @@
 defmodule PdfEx.Font.Loader do
-  @moduledoc """
-  Resolves a font reference (or already-resolved font dict) into the trio the
-  text engine needs: the font dict, a `PdfEx.Font.Decoder`, and (when the font
-  carries usable `/Widths`) `PdfEx.Font.Metrics` — `nil` metrics otherwise.
-
-  Single source of truth for font loading: both `Content.Interpreter` (for
-  extraction/positioning) and `ContentEdit` (for re-encoding and width deltas)
-  go through here, so they can never disagree about a font's encoding.
-  """
+  @moduledoc false
 
   alias PdfEx.{Document, Filter, Resolver}
   alias PdfEx.COS.{Reference, Stream}

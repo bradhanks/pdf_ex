@@ -1,8 +1,5 @@
 defmodule PdfEx.XRef.Bootstrap do
-  @moduledoc """
-  Locates the `startxref` byte offset by searching backward from the end of the file.
-  PDF requires `startxref` to appear in the last 1024 bytes.
-  """
+  @moduledoc false
 
   @search_window 1024
 

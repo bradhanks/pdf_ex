@@ -1,14 +1,5 @@
 defmodule PdfEx.Resolver do
-  @moduledoc """
-  Lazily resolves indirect PDF objects using the document's xref map.
-
-  Pending edits win: a `dirty_objects` entry overlays the parsed object, so
-  resolution always reflects the document *as edited* (`{:update, v}` returns
-  `v`; `:free` is a `{:free_object, ref}` error).
-
-  Results are NOT cached back into the document struct (it's immutable).
-  Callers that need caching should maintain their own cache.
-  """
+  @moduledoc false
 
   alias PdfEx.{Document, Filter, ObjectStream}
   alias PdfEx.COS.{Parser, Stream}

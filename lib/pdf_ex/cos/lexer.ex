@@ -1,11 +1,5 @@
 defmodule PdfEx.COS.Lexer do
-  @moduledoc """
-  Zero-copy tokenizer for COS (Carousel Object System) primitives.
-
-  All functions accept the original pdf binary and an integer offset, returning
-  the next token and the offset immediately following it. Sub-binaries stored in
-  token values are copied via :binary.copy/1 so they don't pin the source binary.
-  """
+  @moduledoc false
 
   @type token ::
           {:name, binary()}

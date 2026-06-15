@@ -1,13 +1,5 @@
 defmodule PdfEx.PageTree do
-  @moduledoc """
-  Walks the PDF page tree, collecting leaf /Page nodes with inherited attributes.
-
-  Page inheritance: MediaBox, Resources, Rotate, CropBox cascade from /Pages nodes
-  to their children. Leaf nodes can override any inherited value.
-
-  A depth counter limits recursion to `@max_depth` so adversarially-crafted
-  circular /Pages trees don't blow the stack.
-  """
+  @moduledoc false
 
   alias PdfEx.{Document, Resolver}
   alias PdfEx.COS.Reference

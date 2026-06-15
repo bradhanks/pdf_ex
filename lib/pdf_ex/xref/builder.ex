@@ -1,5 +1,5 @@
 defmodule PdfEx.XRef.Builder do
-  @moduledoc "Builds a classic incremental xref table: contiguity-grouped subsections, type-f free entries."
+  @moduledoc false
 
   @type ref_key :: {pos_integer(), non_neg_integer()}
 

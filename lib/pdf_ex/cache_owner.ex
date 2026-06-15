@@ -1,10 +1,5 @@
 defmodule PdfEx.CacheOwner do
-  @moduledoc """
-  Owns the public snapshot ETS table (binding constraint J): the table is
-  created and held by this `:permanent` process, never by a session, so a
-  session crash never destroys the snapshot the restarted session recovers
-  from. Sessions read/write the table directly (it is `:public`).
-  """
+  @moduledoc false
 
   use GenServer
 

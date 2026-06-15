@@ -1,13 +1,5 @@
 defmodule PdfEx.Font.Metrics do
-  @moduledoc """
-  Per-font horizontal metrics from `/Widths` + `/FirstChar`, with
-  `/MissingWidth` (from `/FontDescriptor`) for codes outside the range.
-
-  `/Widths` are glyph-space units (1000 per em); `advance_of/3` returns the
-  text-space advance for a character code at a given font size. With no usable
-  `/Widths`, callers pass `nil` metrics and `advance_of/3` returns the legacy
-  `font_size * 0.6` heuristic.
-  """
+  @moduledoc false
 
   alias PdfEx.{Document, Error, Resolver}
   alias PdfEx.COS.Reference

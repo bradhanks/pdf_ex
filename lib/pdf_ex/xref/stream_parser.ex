@@ -1,11 +1,5 @@
 defmodule PdfEx.XRef.StreamParser do
-  @moduledoc """
-  Parses PDF 1.5+ cross-reference streams.
-
-  An xref stream is an ordinary indirect object whose value is a compressed
-  stream with `/Type /XRef`. The stream payload encodes xref entries using
-  fixed-width binary fields described by the `/W` array.
-  """
+  @moduledoc false
 
   alias PdfEx.COS.{Parser, Stream}
   alias PdfEx.Filter

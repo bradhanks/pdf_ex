@@ -1,14 +1,5 @@
 defmodule PdfEx.COS.Parser do
-  @moduledoc """
-  Recursive-descent parser for COS objects.
-
-  `parse/2` returns a single COS value; `parse_indirect_object/2` parses the full
-  `N G obj ... endobj` wrapper and handles inline streams.
-
-  A nesting depth counter threads through `do_parse`, `parse_dict`, and
-  `parse_array` so pathologically nested documents (<<< ... >>> 10,000 deep)
-  are rejected with `{:error, :max_nesting_depth}` before the stack blows.
-  """
+  @moduledoc false
 
   alias PdfEx.COS.{Lexer, Name, Reference, Stream}
 

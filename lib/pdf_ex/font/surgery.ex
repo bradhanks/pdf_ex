@@ -74,8 +74,6 @@ defmodule PdfEx.Font.Surgery do
     <<pre::binary, 0::32, rest::binary>>
   end
 
-  # Re-emit the sfnt: sorted directory, 4-byte-aligned table data, recomputed
-  # per-table checksums, then head.checkSumAdjustment over the whole font.
   defp emit(tables) do
     ordered = Enum.sort_by(tables, &elem(&1, 0))
     n = length(ordered)

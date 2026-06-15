@@ -1,5 +1,5 @@
 defmodule PdfEx.COS.PdfString do
-  @moduledoc "ISO 32000-1 literal-string escaping. Single source of truth (reused by ContentEdit later)."
+  @moduledoc false
 
   @spec escape(binary()) :: binary()
   def escape(bin) when is_binary(bin) do

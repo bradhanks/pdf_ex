@@ -1,19 +1,12 @@
 defmodule PdfEx.Content.Interpreter do
-  @moduledoc """
-  Stack-machine interpreter for PDF content streams.
-
-  Executes text-rendering operators (BT/ET/Tf/Tm/Td/TD/T*/Tj/TJ/' and ")
-  and emits TextFragment structs with position, size, and decoded text.
-
-  Affine text matrix convention: {a, b, c, d, e, f} where (e, f) is translation.
-  """
+  @moduledoc false
 
   alias PdfEx.COS.{Lexer, Reference}
   alias PdfEx.Font.{Decoder, Loader, Metrics}
   alias PdfEx.Model.Glyph
 
   defmodule TextFragment do
-    @moduledoc "A positioned, decoded text run from the content stream."
+    @moduledoc false
     @type t :: %__MODULE__{
             text: String.t(),
             x: float(),

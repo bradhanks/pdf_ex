@@ -1,13 +1,8 @@
 defmodule PdfEx.Font.TrueType do
-  @moduledoc """
-  Minimal TrueType (sfnt) reader for subsetting: table directory, `head`
-  (loca format), `maxp` (numGlyphs), `loca` offsets, per-glyph `glyf` bytes,
-  and composite-glyph component closure. No outline interpretation.
-  """
+  @moduledoc false
 
   import Bitwise
 
-  # Composite component flags (ISO 32000 / OpenType `glyf`).
   @arg_words 0x0001
   @we_have_scale 0x0008
   @more_components 0x0020
@@ -58,7 +53,6 @@ defmodule PdfEx.Font.TrueType do
     grow(p, Enum.reduce(fresh, seen, &MapSet.put(&2, &1)), fresh ++ rest)
   end
 
-  # numberOfContours < 0 => composite; walk the component records for glyph ids.
   defp components(<<nc::signed-16, _bbox::binary-size(8), comp::binary>>) when nc < 0,
     do: walk(comp, [])
 

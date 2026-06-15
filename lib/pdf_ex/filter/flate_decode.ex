@@ -1,10 +1,5 @@
 defmodule PdfEx.Filter.FlateDecode do
-  @moduledoc """
-  FlateDecode stream filter using Erlang's built-in zlib support.
-
-  PDF FlateDecode uses zlib format (RFC 1950). If the initial decompression
-  fails, a raw-deflate fallback (no zlib header) is attempted.
-  """
+  @moduledoc false
 
   alias PdfEx.Filter.Predictor
 

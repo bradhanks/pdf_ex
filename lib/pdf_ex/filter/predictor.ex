@@ -1,10 +1,5 @@
 defmodule PdfEx.Filter.Predictor do
-  @moduledoc """
-  Decodes PNG predictor filters applied to FlateDecode-decompressed data.
-
-  PDF supports predictors 1 (no predictor), 2 (TIFF), and 10-15 (PNG).
-  Each row in PNG-predicted data is prefixed by a 1-byte filter-type tag.
-  """
+  @moduledoc false
 
   import Bitwise
 

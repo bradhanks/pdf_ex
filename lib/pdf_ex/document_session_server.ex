@@ -1,13 +1,5 @@
 defmodule PdfEx.DocumentSessionServer do
-  @moduledoc """
-  One write-coordination GenServer per document (via `Registry`, under
-  `DynamicSupervisor`, `restart: :transient`). Owns only `op_history` and
-  `dirty_set`; the document snapshot lives in the `CacheOwner`-held ETS table,
-  so a crash + restart re-reads the surviving snapshot (undo history is lost).
-
-  Writes are serialized `call`s wrapped in a `:telemetry` span. Reads do not go
-  through this process (see `PdfEx.Session.fetch/1`).
-  """
+  @moduledoc false
 
   use GenServer, restart: :transient
 

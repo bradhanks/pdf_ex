@@ -52,48 +52,19 @@ defmodule PdfEx.MixProject do
       groups_for_modules: [
         "Core API": [PdfEx, PdfEx.Document, PdfEx.Error],
         Editing: [PdfEx.Editor, PdfEx.ContentEdit, PdfEx.Convert, PdfEx.Glyphs],
-        "Collaboration (OTP)": [
-          PdfEx.Session,
-          PdfEx.Op,
-          PdfEx.OT,
-          PdfEx.DocumentSessionServer,
-          PdfEx.CacheOwner
-        ],
-        Serialization: [
-          PdfEx.Serializer,
-          PdfEx.XRef.Builder,
-          PdfEx.XRef.StreamBuilder,
-          PdfEx.XRef.Bootstrap,
-          PdfEx.XRef.Table,
-          PdfEx.XRef.StreamParser,
-          PdfEx.XRef.Walker
-        ],
-        "COS object model": [
-          PdfEx.Resolver,
-          PdfEx.ObjectStream,
-          PdfEx.COS.Lexer,
-          PdfEx.COS.Parser,
-          PdfEx.COS.Serializer,
-          PdfEx.COS.PdfString,
+        "Collaboration (OTP)": [PdfEx.Session, PdfEx.Op, PdfEx.OT],
+        Serialization: [PdfEx.Serializer],
+        "Object types": [
           PdfEx.COS.Name,
           PdfEx.COS.Reference,
           PdfEx.COS.Stream,
           PdfEx.COS.HexString,
-          PdfEx.COS.LiteralString
+          PdfEx.COS.LiteralString,
+          PdfEx.Model.Glyph,
+          PdfEx.PageTree.Page
         ],
-        "Content streams": [PdfEx.Content.Interpreter, PdfEx.Content.Layout, PdfEx.Content.Tokens],
-        Fonts: [
-          PdfEx.Font.Metrics,
-          PdfEx.Font.CIDMetrics,
-          PdfEx.Font.Decoder,
-          PdfEx.Font.Loader,
-          PdfEx.Font.CMap,
-          PdfEx.Font.TrueType,
-          PdfEx.Font.Surgery,
-          PdfEx.Model.Glyph
-        ],
-        Filters: [PdfEx.Filter, PdfEx.Filter.FlateDecode, PdfEx.Filter.Predictor],
-        Internals: [PdfEx.Binary, PdfEx.PageTree]
+        Fonts: [PdfEx.Font.Surgery],
+        Filters: [PdfEx.Filter]
       ]
     ]
   end

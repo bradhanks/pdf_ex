@@ -1,8 +1,5 @@
 defmodule PdfEx.XRef.Walker do
-  @moduledoc """
-  Walks the xref chain following `/Prev` pointers from newest to oldest,
-  producing a merged xref map where newer entries take precedence.
-  """
+  @moduledoc false
 
   alias PdfEx.COS.Lexer
   alias PdfEx.XRef.{Table, StreamParser}

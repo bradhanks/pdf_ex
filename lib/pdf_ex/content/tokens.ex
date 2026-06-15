@@ -1,12 +1,5 @@
 defmodule PdfEx.Content.Tokens do
-  @moduledoc """
-  Token-level operator list for content streams, with byte regions.
-
-  An op's region is {start, stop}: start = end of the previous op (0 for the
-  first), stop = just past the operator keyword. Regions tile the stream, so
-  splicing one region rewrites exactly one operator and its operands —
-  the patch primitive for the lazy dual-AST (no regeneration).
-  """
+  @moduledoc false
 
   alias PdfEx.COS.Lexer
 

@@ -1,5 +1,5 @@
 defmodule PdfEx.COS.Serializer do
-  @moduledoc "Strict COS-typed serialization. Dispatch by type, never guess from is_binary."
+  @moduledoc false
 
   alias PdfEx.COS.{Reference, Stream, Name, LiteralString, HexString, PdfString}
 

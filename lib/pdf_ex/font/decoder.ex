@@ -1,14 +1,6 @@
 defmodule PdfEx.Font.Decoder do
-  @moduledoc """
-  Decodes raw PDF string bytes into UTF-8 text using font metadata.
+  @moduledoc false
 
-  Resolution order:
-  1. ToUnicode CMap (explicit mapping)
-  2. /Encoding dict (standard or difference encoding)
-  3. Identity fallback (treat bytes as Latin-1 / identity)
-  """
-
-  # WinAnsiEncoding overrides for bytes 128–159 (CP1252 upper range)
   @win_ansi_overrides %{
     128 => "€",
     130 => "‚",
@@ -39,35 +31,43 @@ defmodule PdfEx.Font.Decoder do
     159 => "Ÿ"
   }
 
-  @type decoder ::
-          %{
-            to_unicode: map(),
-            encoding: {:standard, atom()} | {:differences, map()},
-            two_byte: boolean()
-          }
-          | nil
+  @glyph_map %{
+    "space" => " ",
+    "hyphen" => "-",
+    "endash" => "–",
+    "emdash" => "—",
+    "quoteright" => "'",
+    "quoteleft" => "'",
+    "quotedblright" => "”",
+    "quotedblleft" => "“",
+    "bullet" => "•",
+    "ellipsis" => "…",
+    "fi" => "fi",
+    "fl" => "fl"
+  }
 
+  @type to_unicode :: %{non_neg_integer() => String.t()}
+  @type encoding :: {:standard, atom()} | {:differences, %{non_neg_integer() => String.t()}}
+  @type decoder :: %{to_unicode: to_unicode(), encoding: encoding(), two_byte: boolean()} | nil
+
+  @doc "Decodes `bytes` to UTF-8 text. A `nil` decoder returns the bytes unchanged."
   @spec decode(binary(), decoder()) :: String.t()
   def decode(bytes, nil), do: bytes
 
   def decode(bytes, %{to_unicode: to_unicode, encoding: encoding} = decoder) do
-    has_two_byte =
+    two_byte? =
       Map.get(decoder, :two_byte, false) or
         (to_unicode != %{} and Enum.any?(Map.keys(to_unicode), &(&1 > 255)))
 
-    if has_two_byte do
-      decode_two_byte(bytes, to_unicode, encoding)
-    else
-      decode_one_byte(bytes, to_unicode, encoding)
-    end
+    if two_byte?,
+      do: decode_two_byte(bytes, to_unicode, encoding),
+      else: decode_one_byte(bytes, to_unicode, encoding)
   end
 
   @doc """
   Inverse of `decode/2` for single-byte fonts: maps each UTF-8 grapheme of
-  `text` back to the font byte that decodes to it. Returns
-  `{:error, :unencodable_text}` if any grapheme has no byte (never silently
-  dropped). The reverse map is derived from this decoder's own forward
-  behavior, so `decode(encode(d, g), d) == g` holds by construction.
+  `text` back to the font byte that decodes to it. Any grapheme with no byte
+  yields `{:error, :unencodable_text}` — never silently dropped.
   """
   @spec encode(decoder(), String.t()) :: {:ok, binary()} | {:error, :unencodable_text}
   def encode(decoder, text) when is_binary(text) do
@@ -87,31 +87,10 @@ defmodule PdfEx.Font.Decoder do
     end
   end
 
-  # Decode each single byte through the forward decoder and invert. Keep only
-  # single-grapheme results (drop ligature names like "fi"); on collision the
-  # lowest byte wins, so the map is deterministic.
-  defp reverse_map(decoder) do
-    Enum.reduce(0..255, %{}, fn code, acc ->
-      case String.graphemes(decode(<<code>>, decoder)) do
-        [single] -> Map.update(acc, single, code, fn existing -> min(existing, code) end)
-        _ -> acc
-      end
-    end)
-  end
-
-  @spec build_decoder(map() | nil, map() | nil, keyword()) :: decoder()
-  def build_decoder(to_unicode_map, encoding_map, opts \\ []) do
-    %{
-      to_unicode: to_unicode_map || %{},
-      encoding: parse_encoding(encoding_map),
-      two_byte: Keyword.get(opts, :two_byte, false)
-    }
-  end
-
   @doc """
-  Re-encodes UTF-8 `text` to 2-byte CID codes by inverting the ToUnicode map
-  (utf8 grapheme -> code, lowest code on collision), big-endian. For Identity-H
-  editing. Unmapped grapheme -> `{:error, :unencodable_text}`.
+  Re-encodes UTF-8 `text` to big-endian 2-byte CID codes by inverting the
+  ToUnicode map (for Identity-H editing). Unmapped grapheme →
+  `{:error, :unencodable_text}`.
   """
   @spec encode_cid(decoder(), String.t()) :: {:ok, binary()} | {:error, :unencodable_text}
   def encode_cid(%{to_unicode: to_unicode}, text) when is_binary(text) do
@@ -134,7 +113,19 @@ defmodule PdfEx.Font.Decoder do
     end
   end
 
-  @spec parse_differences(list()) :: map()
+  @doc "Builds a decoder from an optional ToUnicode map and `/Encoding` map. Pass `two_byte: true` for composite (Identity-H) fonts."
+  @spec build_decoder(to_unicode() | nil, map() | nil, [{:two_byte, boolean()}]) :: decoder()
+  def build_decoder(to_unicode_map, encoding_map, opts \\ []) do
+    %{
+      to_unicode: to_unicode_map || %{},
+      encoding: parse_encoding(encoding_map),
+      two_byte: Keyword.get(opts, :two_byte, false)
+    }
+  end
+
+  @doc "Parses an `/Encoding /Differences` array (`[code, /name, /name, code, …]`) into a `code => glyph_name` map."
+  @spec parse_differences([integer() | atom() | PdfEx.COS.Name.t()]) ::
+          %{non_neg_integer() => String.t()}
   def parse_differences(differences) when is_list(differences) do
     {_, result} =
       Enum.reduce(differences, {0, %{}}, fn
@@ -156,25 +147,23 @@ defmodule PdfEx.Font.Decoder do
 
   def parse_differences(_), do: %{}
 
-  # ---------------------------------------------------------------------------
-  # Private
-  # ---------------------------------------------------------------------------
+  defp reverse_map(decoder) do
+    Enum.reduce(0..255, %{}, fn code, acc ->
+      case String.graphemes(decode(<<code>>, decoder)) do
+        [single] -> Map.update(acc, single, code, fn existing -> min(existing, code) end)
+        _ -> acc
+      end
+    end)
+  end
 
   defp parse_encoding(nil), do: {:standard, :win_ansi}
 
-  defp parse_encoding(%{Differences: diffs}) when is_list(diffs) do
-    {:differences, parse_differences(diffs)}
-  end
+  defp parse_encoding(%{Differences: diffs}) when is_list(diffs),
+    do: {:differences, parse_differences(diffs)}
 
-  defp parse_encoding(%{BaseEncoding: base}) do
-    {:standard, normalize_base(base)}
-  end
-
+  defp parse_encoding(%{BaseEncoding: base}), do: {:standard, normalize_base(base)}
   defp parse_encoding(_), do: {:standard, :win_ansi}
 
-  # PDF spells the base encoding `:WinAnsiEncoding`; the override table keys on
-  # the internal `:win_ansi`, so an explicitly-WinAnsi font gets the CP1252
-  # upper range just like the default does.
   defp normalize_base(:WinAnsiEncoding), do: :win_ansi
   defp normalize_base(other), do: other
 
@@ -191,7 +180,6 @@ defmodule PdfEx.Font.Decoder do
 
   defp decode_two_byte(<<_>>, _to_unicode, _encoding), do: ""
 
-  # ToUnicode wins; otherwise fall back by code range.
   defp mapped_char(%{} = to_unicode, code, encoding) do
     case to_unicode do
       %{^code => char} -> char
@@ -210,32 +198,13 @@ defmodule PdfEx.Font.Decoder do
     end
   end
 
-  defp apply_encoding(code, {:standard, :win_ansi}) do
-    Map.get(@win_ansi_overrides, code) || latin1_to_utf8(code)
-  end
+  defp apply_encoding(code, {:standard, :win_ansi}),
+    do: Map.get(@win_ansi_overrides, code) || latin1_to_utf8(code)
 
   defp apply_encoding(code, _), do: latin1_to_utf8(code)
 
   defp latin1_to_utf8(code) when code < 128, do: <<code>>
   defp latin1_to_utf8(code), do: <<code::utf8>>
 
-  # Very small subset of glyph names — enough for common punctuation
-  @glyph_map %{
-    "space" => " ",
-    "hyphen" => "-",
-    "endash" => "–",
-    "emdash" => "—",
-    "quoteright" => "'",
-    "quoteleft" => "'",
-    "quotedblright" => "”",
-    "quotedblleft" => "“",
-    "bullet" => "•",
-    "ellipsis" => "…",
-    "fi" => "fi",
-    "fl" => "fl"
-  }
-
-  defp glyph_name_to_char(name) do
-    Map.get(@glyph_map, name, "")
-  end
+  defp glyph_name_to_char(name), do: Map.get(@glyph_map, name, "")
 end
