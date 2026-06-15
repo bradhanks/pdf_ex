@@ -47,7 +47,9 @@ defmodule PdfEx.OpTest do
 
   test "a struct that does not implement the behaviour -> {:error, :unknown_op}" do
     {doc, _uid} = glyph_doc()
-    assert {:error, %PdfEx.Error{reason: :unknown_op}} = Op.apply_op(doc, %PdfEx.COS.Reference{id: 1, gen: 0})
+
+    assert {:error, %PdfEx.Error{reason: :unknown_op}} =
+             Op.apply_op(doc, %PdfEx.COS.Reference{id: 1, gen: 0})
   end
 
   test "a new op implementing PdfEx.Op.Behaviour dispatches without editing Op" do
