@@ -67,9 +67,6 @@ defmodule PdfEx.Resolver do
     end
   end
 
-  # If a stream's /Length is an indirect reference, resolve it now.
-  # The caller's depth carries through: a /Length cycle must trip
-  # @max_resolve_depth, not restart the counter.
   defp maybe_resolve_length(%Stream{dictionary: dict} = stream, doc, depth) do
     case dict[:Length] do
       %PdfEx.COS.Reference{id: id, gen: gen} ->

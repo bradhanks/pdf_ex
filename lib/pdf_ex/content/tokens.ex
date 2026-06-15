@@ -3,8 +3,6 @@ defmodule PdfEx.Content.Tokens do
 
   alias PdfEx.COS.Lexer
 
-  # Content-stream arrays are flat in practice (TJ arrays are depth 1);
-  # deeper hostile nesting is flattened rather than recursed into.
   @max_array_depth 128
 
   @type op :: %{

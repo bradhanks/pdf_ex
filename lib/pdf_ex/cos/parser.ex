@@ -3,17 +3,10 @@ defmodule PdfEx.COS.Parser do
 
   alias PdfEx.COS.{Lexer, Name, Reference, Stream}
 
-  # Errors are a bare atom or {atom, detail} — e.g. {:unexpected_token, tok}.
   @type error_reason :: atom() | tuple()
   @type parse_result :: {:ok, any(), non_neg_integer()} | {:error, error_reason()}
 
-  # Generous limit: spec-conforming PDFs rarely exceed 5–10 levels; 512 stops
-  # adversarial inputs while being invisible to real documents.
   @max_depth 512
-
-  # ---------------------------------------------------------------------------
-  # Public API
-  # ---------------------------------------------------------------------------
 
   @spec parse(binary(), non_neg_integer()) :: parse_result()
   def parse(bin, offset), do: do_parse(bin, offset, 0)
@@ -45,10 +38,6 @@ defmodule PdfEx.COS.Parser do
       {:error, _} = err -> err
     end
   end
-
-  # ---------------------------------------------------------------------------
-  # Internal parsers — depth-guarded
-  # ---------------------------------------------------------------------------
 
   defp do_parse(_bin, _offset, depth) when depth > @max_depth do
     {:error, :max_nesting_depth}
@@ -94,8 +83,6 @@ defmodule PdfEx.COS.Parser do
     end
   end
 
-  # Two-token lookahead to detect `N G R` indirect references.
-  # `offset` is already past the first number; `n` is its value.
   defp try_indirect_ref(bin, offset, n) do
     with {:ok, {:number, gen}, next1} when is_integer(gen) and gen >= 0 <-
            Lexer.tokenize_next(bin, offset),
@@ -159,8 +146,6 @@ defmodule PdfEx.COS.Parser do
         length = direct_length(dict)
 
         if length > 0 and stream_data_start + length <= byte_size(bin) do
-          # Copy the sub-binary so stream bytes don't pin the full source PDF
-          # if the caller discards the document but retains the stream.
           raw = :binary.copy(binary_part(bin, stream_data_start, length))
           {:ok, %Stream{dictionary: dict, raw_bytes: raw}, stream_data_start + length}
         else
@@ -235,21 +220,7 @@ defmodule PdfEx.COS.Parser do
     end
   end
 
-  # ---------------------------------------------------------------------------
-  # Atom-safe name interning (CLAUDE.md §3)
-  # ---------------------------------------------------------------------------
-  # Interning requires the target atoms to be REGISTERED in the atom table,
-  # not merely present in some .beam's literal pool: modules load lazily, so
-  # a literal inside a not-yet-loaded module (e.g. PdfEx.Filter's :Filter)
-  # does not exist when the first document is parsed. The canonical list
-  # below lives in THIS module — loaded by definition before any intern call —
-  # which makes the invariant structural instead of load-order luck.
-  # (Found the hard way: the first parse in a fresh VM left /Filter as a
-  # binary key, silently skipping xref-stream decompression.)
-  # Hostile/unknown names never intern: values become %Name{}, keys stay binary.
-
   @known_names [
-    # Document structure
     :Catalog,
     :Contents,
     :Count,
@@ -269,7 +240,6 @@ defmodule PdfEx.COS.Parser do
     :Rotate,
     :Size,
     :Type,
-    # Streams and filters
     :Colors,
     :Columns,
     :DecodeParms,
@@ -284,7 +254,6 @@ defmodule PdfEx.COS.Parser do
     :Predictor,
     :W,
     :XRef,
-    # Fonts and encodings
     :BaseEncoding,
     :CIDToGIDMap,
     :DescendantFonts,

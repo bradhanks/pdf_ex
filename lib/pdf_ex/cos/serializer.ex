@@ -17,13 +17,10 @@ defmodule PdfEx.COS.Serializer do
   def serialize_val(%LiteralString{value: v}), do: "(" <> PdfString.escape(v) <> ")"
   def serialize_val(%HexString{value: v}), do: "<" <> v <> ">"
 
-  # COS name emitted by the parser as a bare atom (after true/false/nil above).
   def serialize_val(a) when is_atom(a), do: "/" <> Atom.to_string(a)
 
   def serialize_val(i) when is_integer(i), do: Integer.to_string(i)
 
-  # float_to_binary with decimals: raises badarg once the fixed-point
-  # rendering overflows its buffer (~1e249); fall back to the integral form.
   def serialize_val(f) when is_float(f) and abs(f) < 1.0e240,
     do: :erlang.float_to_binary(f, [:compact, decimals: 6])
 
@@ -37,6 +34,5 @@ defmodule PdfEx.COS.Serializer do
   def serialize_val(l) when is_list(l),
     do: "[" <> Enum.map_join(l, " ", &serialize_val/1) <> "]"
 
-  # Fallback: a bare binary is a literal string (escaped).
   def serialize_val(b) when is_binary(b), do: "(" <> PdfString.escape(b) <> ")"
 end

@@ -4,8 +4,6 @@ defmodule PdfEx.XRef.Walker do
   alias PdfEx.COS.Lexer
   alias PdfEx.XRef.{Table, StreamParser}
 
-  # Error reasons propagate verbatim from Table.parse / StreamParser.parse /
-  # the COS parser, which emit both bare atoms and {atom, detail} tuples.
   @spec build_xref_map(binary(), non_neg_integer()) ::
           {:ok, map(), map()} | {:error, atom() | tuple()}
   def build_xref_map(bin, startxref_offset) do
@@ -25,8 +23,6 @@ defmodule PdfEx.XRef.Walker do
       {:ok, {:keyword, :xref}, _} ->
         case Table.parse(bin, offset) do
           {:ok, new_entries, trailer, _next} ->
-            # We walk newest -> oldest, so entries already collected are newer
-            # and must win over this (older) revision's entries.
             merged = Map.merge(new_entries, entries)
             final_trailer = current_trailer || trailer
             prev = get_prev(trailer)
@@ -37,7 +33,6 @@ defmodule PdfEx.XRef.Walker do
         end
 
       {:ok, {:number, _}, _} ->
-        # Indirect object header — must be a cross-reference stream (PDF 1.5+)
         case StreamParser.parse(bin, offset) do
           {:ok, new_entries, trailer} ->
             merged = Map.merge(new_entries, entries)
@@ -46,10 +41,6 @@ defmodule PdfEx.XRef.Walker do
             walk(bin, prev, merged, final_trailer, depth + 1)
 
           {:error, reason} ->
-            # Not an xref stream after all: some producers write a startxref
-            # that misses the classic `xref` keyword by a few bytes.
-            # depth + 1: recovery must consume budget or a recovered offset
-            # whose token is still bad recurses forever (fuzz-found).
             case recover_classic_offset(bin, offset) do
               {:ok, fixed} -> walk(bin, fixed, entries, current_trailer, depth + 1)
               :error -> {:error, reason}
@@ -76,8 +67,6 @@ defmodule PdfEx.XRef.Walker do
           {:ok, non_neg_integer()} | :error
   def recover_classic_offset(bin, offset) do
     window_start = max(offset - 64, 0)
-    # Strictly BEFORE offset: a match at the current position would recurse
-    # without progress when the token there still isn't `xref` (fuzz-found).
     window_len = min(offset - window_start, byte_size(bin) - window_start)
 
     if window_len <= 0 do

@@ -27,8 +27,6 @@ defmodule PdfEx.XRef.StreamParser do
     size = Map.get(dict, :Size, 0)
     raw_index = Map.get(dict, :Index, [0, size])
 
-    # /W must be exactly three non-negative widths with a positive total —
-    # anything else (corrupt or hostile) is a malformed stream, not a crash.
     case w do
       [_, _, _] ->
         [w1, w2, w3] = Enum.map(w, &to_integer/1)
@@ -38,7 +36,6 @@ defmodule PdfEx.XRef.StreamParser do
         else
           entry_size = w1 + w2 + w3
 
-          # Non-integer /Index values (corrupt or hostile) cannot index entries.
           index_pairs =
             raw_index
             |> chunk_pairs()
@@ -60,13 +57,10 @@ defmodule PdfEx.XRef.StreamParser do
     end
   end
 
-  # count <= 0 (corrupt /Index) must not iterate a descending range.
   defp parse_section(_data, _off, _first, count, _w1, _w2, _w3, _es, acc) when count <= 0,
     do: acc
 
   defp parse_section(data, data_offset, first_id, count, w1, w2, w3, entry_size, acc) do
-    # A hostile /Size or /Index count must not drive the loop past the
-    # actual payload: clamp to the entries the data can hold.
     available = max(byte_size(data) - data_offset, 0)
     count = min(count, div(available, entry_size))
 
@@ -86,20 +80,16 @@ defmodule PdfEx.XRef.StreamParser do
     field2 = read_field(data, byte_pos + w1, w2)
     field3 = read_field(data, byte_pos + w1 + w2, w3)
 
-    # When w1 == 0 the type field is absent and defaults to 1 (in-use)
     actual_type = if w1 == 0, do: 1, else: type
 
     case actual_type do
       0 ->
-        # Free object: field3 = generation number
         {{obj_id, field3}, :free}
 
       1 ->
-        # In-use: field2 = byte offset, field3 = generation number
         {{obj_id, field3}, {:resolved, field2}}
 
       2 ->
-        # Compressed: field2 = obj stream id, field3 = index within stream; gen always 0
         {{obj_id, 0}, {:compressed, field2, field3}}
 
       _ ->

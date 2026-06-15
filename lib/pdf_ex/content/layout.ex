@@ -16,10 +16,6 @@ defmodule PdfEx.Content.Layout do
     |> reconstruct_with_columns(page_bounds)
   end
 
-  # ---------------------------------------------------------------------------
-  # Page bound estimation
-  # ---------------------------------------------------------------------------
-
   defp compute_page_bounds(fragments) do
     xs = Enum.map(fragments, & &1.x)
     widths = Enum.map(fragments, &(&1.x + &1.width))
@@ -27,10 +23,6 @@ defmodule PdfEx.Content.Layout do
     max_x = Enum.max(widths, fn -> 612.0 end)
     {min_x, max_x - min_x}
   end
-
-  # ---------------------------------------------------------------------------
-  # Row clustering (Y-band grouping)
-  # ---------------------------------------------------------------------------
 
   defp cluster_into_rows(sorted_fragments) do
     sorted_fragments
@@ -57,10 +49,6 @@ defmodule PdfEx.Content.Layout do
       end
     )
   end
-
-  # ---------------------------------------------------------------------------
-  # Span splitting (column gap detection within a row)
-  # ---------------------------------------------------------------------------
 
   defp split_row_into_spans(row_fragments) do
     sorted = Enum.sort_by(row_fragments, & &1.x)
@@ -98,10 +86,6 @@ defmodule PdfEx.Content.Layout do
   defp avg_font_size(frags) do
     Enum.sum(Enum.map(frags, & &1.font_size)) / length(frags)
   end
-
-  # ---------------------------------------------------------------------------
-  # Column zone reconstruction
-  # ---------------------------------------------------------------------------
 
   defp reconstruct_with_columns(rows_of_spans, {min_x, page_width}) do
     midpoint = min_x + page_width * 0.5
@@ -145,10 +129,6 @@ defmodule PdfEx.Content.Layout do
     |> Enum.map_join(" ", & &1.text)
     |> String.trim()
   end
-
-  # ---------------------------------------------------------------------------
-  # Vertical zone chunking (full-width vs column zones)
-  # ---------------------------------------------------------------------------
 
   defp chunk_vertical_zones(classified_spans) do
     classified_spans

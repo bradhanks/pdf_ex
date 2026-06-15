@@ -100,7 +100,6 @@ defmodule PdfEx.COS.Lexer do
     end
   end
 
-  # Names are always converted to atoms by the parser; no copy needed.
   defp finish_name(acc), do: :binary.list_to_bin(Enum.reverse(acc))
 
   defp parse_hex_string(bin, offset, _acc) when offset >= byte_size(bin) do
@@ -134,7 +133,6 @@ defmodule PdfEx.COS.Lexer do
   defp hex_digit?(c),
     do: (c >= ?0 and c <= ?9) or (c >= ?a and c <= ?f) or (c >= ?A and c <= ?F)
 
-  # depth tracks open-paren nesting; we enter with depth=1 (the opening `(` already consumed)
   defp parse_literal_string(_bin, _offset, _depth, _acc) when false, do: :unreachable
 
   defp parse_literal_string(bin, offset, _depth, _acc) when offset >= byte_size(bin) do
@@ -158,7 +156,6 @@ defmodule PdfEx.COS.Lexer do
         parse_literal_string(bin, offset + 1, depth + 1, [char | acc])
 
       ?) when depth == 1 ->
-        # Built by accumulation — already a new binary, no copy needed.
         {:ok, {:literal_string, :binary.list_to_bin(Enum.reverse(acc))}, offset + 1}
 
       ?) ->
@@ -240,10 +237,6 @@ defmodule PdfEx.COS.Lexer do
     <<char>> = binary_part(bin, offset, 1)
 
     cond do
-      # First char is already a delimiter (lone `{`, `}`, unbalanced `)`):
-      # returning an empty word here would yield a token at an UNADVANCED
-      # offset — an infinite loop for retrying consumers. Error instead;
-      # callers skip one byte and continue.
       acc == [] and (char <= 32 or char in @delimiters) ->
         {:error, :unexpected_delimiter}
 
@@ -321,8 +314,6 @@ defmodule PdfEx.COS.Lexer do
     end
   end
 
-  # ISO 32000-1 §7.3.3 reals like ".5", "4.", "-.002", "+.5" are legal but
-  # rejected by Float.parse; pad them to a form it accepts.
   defp normalize_real("+" <> rest), do: normalize_real(rest)
   defp normalize_real("." <> _ = word), do: pad_trailing_dot("0" <> word)
   defp normalize_real("-." <> rest), do: pad_trailing_dot("-0." <> rest)
@@ -331,14 +322,11 @@ defmodule PdfEx.COS.Lexer do
   defp pad_trailing_dot(word),
     do: if(String.ends_with?(word, "."), do: word <> "0", else: word)
 
-  # Known operators/keywords exist as atom literals in consuming modules;
-  # unknown words stay binary so hostile input cannot grow the atom table.
   defp safe_keyword(word) do
     String.to_existing_atom(word)
   rescue
     ArgumentError -> word
   end
 
-  # bytes is a list of integers; acc is a reversed accumulator (also list of integers)
   defp prepend_reversed(bytes, acc), do: Enum.reverse(bytes) ++ acc
 end

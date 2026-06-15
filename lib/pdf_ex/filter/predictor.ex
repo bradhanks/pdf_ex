@@ -3,9 +3,6 @@ defmodule PdfEx.Filter.Predictor do
 
   import Bitwise
 
-  # Predictor/Columns/Colors arrive from an untrusted DecodeParms dict, so
-  # they may be any COS value. Anything that isn't a usable positive-integer
-  # configuration falls through to the passthrough clause — never raise.
   @spec decode(binary(), term(), term(), term()) :: binary()
   def decode(data, predictor, _columns, _colors)
       when is_integer(predictor) and predictor <= 1,
@@ -17,10 +14,6 @@ defmodule PdfEx.Filter.Predictor do
     bpp = if is_integer(colors), do: max(1, colors), else: 1
     row_bytes = columns * bpp
 
-    # Bound BEFORE allocating the prior-row buffer: with hostile huge
-    # Columns/Colors, row_bytes is an allocation bomb. When no complete
-    # row fits in the data the decoded payload is empty (same result the
-    # row loop's base case would produce).
     if byte_size(data) < row_bytes + 1 do
       <<>>
     else
@@ -43,10 +36,8 @@ defmodule PdfEx.Filter.Predictor do
     reconstruct_rows(rest, stride, bpp, row_bytes, [reconstructed | acc], reconstructed)
   end
 
-  # Filter 0: None
   defp decode_row(0, raw, _prior, _bpp), do: raw
 
-  # Filter 1: Sub — each byte predicted by the byte bpp positions to the left
   defp decode_row(1, raw, _prior, bpp) do
     raw
     |> :binary.bin_to_list()
@@ -64,7 +55,6 @@ defmodule PdfEx.Filter.Predictor do
     |> :binary.list_to_bin()
   end
 
-  # Filter 2: Up — each byte predicted by the byte directly above (prior row)
   defp decode_row(2, raw, prior, _bpp) do
     raw_list = :binary.bin_to_list(raw)
     prior_list = :binary.bin_to_list(prior)
@@ -74,7 +64,6 @@ defmodule PdfEx.Filter.Predictor do
     |> :binary.list_to_bin()
   end
 
-  # Filter 3: Average
   defp decode_row(3, raw, prior, bpp) do
     raw
     |> :binary.bin_to_list()
@@ -89,7 +78,6 @@ defmodule PdfEx.Filter.Predictor do
     |> :binary.list_to_bin()
   end
 
-  # Filter 4: Paeth
   defp decode_row(4, raw, prior, bpp) do
     raw
     |> :binary.bin_to_list()

@@ -16,8 +16,6 @@ defmodule PdfEx.PageTree do
     defstruct [:id, :resources, :mediabox, :rotate, :contents]
   end
 
-  # Spec-conforming page trees rarely exceed 5–10 levels; 64 stops pathological
-  # inputs without affecting any real document.
   @max_depth 64
 
   @spec walk_pages(Document.t()) :: {:ok, [Page.t()]} | {:error, any()}
@@ -162,7 +160,6 @@ defmodule PdfEx.PageTree do
   defp maybe_put(map, _key, nil), do: map
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
-  # Real-world PDFs frequently store /Resources as an indirect reference.
   defp resolve_if_ref(doc, %Reference{id: id, gen: gen}) do
     case Resolver.resolve(doc, {id, gen}) do
       {:ok, value} -> value

@@ -59,10 +59,6 @@ defmodule PdfEx.Content.Interpreter do
     %{fragments: Enum.reverse(final.fragments), glyphs: Enum.reverse(final.glyphs)}
   end
 
-  # ---------------------------------------------------------------------------
-  # Font preloading
-  # ---------------------------------------------------------------------------
-
   defp preload_fonts(state, resources, doc) do
     fonts = font_dict(resources, doc)
 
@@ -82,7 +78,6 @@ defmodule PdfEx.Content.Interpreter do
     %{state | decoders: decoders, metrics: metrics}
   end
 
-  # /Font (like /Resources) may itself be an indirect reference in real PDFs.
   defp font_dict(resources, doc) when is_map(resources) and not is_struct(resources) do
     case resources[:Font] do
       %Reference{id: id, gen: gen} ->
@@ -100,10 +95,6 @@ defmodule PdfEx.Content.Interpreter do
   end
 
   defp font_dict(_, _), do: %{}
-
-  # ---------------------------------------------------------------------------
-  # Main interpreter loop
-  # ---------------------------------------------------------------------------
 
   defp run_loop(bin, offset, state) when offset >= byte_size(bin) do
     {:ok, state}
@@ -140,8 +131,6 @@ defmodule PdfEx.Content.Interpreter do
     end
   end
 
-  # Content-stream arrays are flat in practice (TJ arrays are depth 1);
-  # deeper hostile nesting is flattened rather than recursed into.
   @max_array_depth 128
 
   defp collect_array(bin, offset, acc, depth) do
@@ -183,10 +172,6 @@ defmodule PdfEx.Content.Interpreter do
     end
   end
 
-  # ---------------------------------------------------------------------------
-  # Operator dispatch
-  # ---------------------------------------------------------------------------
-
   defp execute_op(:BT, state),
     do: %{
       state
@@ -198,8 +183,6 @@ defmodule PdfEx.Content.Interpreter do
 
   defp execute_op(:ET, state), do: %{state | in_text: false, operand_stack: []}
 
-  # /F1 10 Tf: push name (/F1), push size (10) → stack = [size, name, ...]
-  # Pop size first (top of stack), then pop name
   defp execute_op(:Tf, state) do
     case pop_number(state) do
       {:ok, size, state1} ->
@@ -216,8 +199,6 @@ defmodule PdfEx.Content.Interpreter do
     end
   end
 
-  # a b c d e f Tm: stack = [f, e, d, c, b, a] newest-first
-  # pop_six_numbers builds [a, b, c, d, e, f] (last-popped-first = bottom-of-stack-first)
   defp execute_op(:Tm, state) do
     case pop_six_numbers(state) do
       {:ok, [a, b, c, d, e, f], state1} ->
@@ -277,7 +258,6 @@ defmodule PdfEx.Content.Interpreter do
     end
   end
 
-  # `'` operator: move to next line, then show string
   defp execute_op(:"'", state) do
     new_tlm = translate_matrix(state.tlm, 0, -state.leading)
     state1 = %{state | tlm: new_tlm, tm: new_tlm}
@@ -288,7 +268,6 @@ defmodule PdfEx.Content.Interpreter do
     end
   end
 
-  # `"` operator: set word/char spacing, move to next line, show string
   defp execute_op(:"\"", state) do
     {state1, _aw, _ac} =
       case {pop_number(state), state} do
@@ -311,7 +290,6 @@ defmodule PdfEx.Content.Interpreter do
     end
   end
 
-  # Graphics state operators that manipulate the stack — clear and move on
   defp execute_op(:cm, state), do: %{state | operand_stack: []}
   defp execute_op(:q, state), do: %{state | operand_stack: []}
   defp execute_op(:Q, state), do: %{state | operand_stack: []}
@@ -381,12 +359,7 @@ defmodule PdfEx.Content.Interpreter do
   defp execute_op(:Ts, state), do: %{state | operand_stack: []}
   defp execute_op(:Tz, state), do: %{state | operand_stack: []}
   defp execute_op(:Tr, state), do: %{state | operand_stack: []}
-  # Unknown operator: clear stack
   defp execute_op(_op, state), do: %{state | operand_stack: []}
-
-  # ---------------------------------------------------------------------------
-  # Stack helpers
-  # ---------------------------------------------------------------------------
 
   defp pop_number(%{operand_stack: [{:number, n} | rest]} = state),
     do: {:ok, n / 1.0, %{state | operand_stack: rest}}
@@ -440,25 +413,17 @@ defmodule PdfEx.Content.Interpreter do
     end)
   end
 
-  # ---------------------------------------------------------------------------
-  # Text rendering
-  # ---------------------------------------------------------------------------
-
   defp emit_fragment(state, bytes) do
     text = decode_string(bytes, state.t_f, state)
     {_a, _b, _c, _d, x, y} = state.tm
     font_size = state.font_size
     metrics = Map.get(state.metrics, state.t_f)
 
-    # Advance per character CODE (one byte per code for single-byte fonts).
     advances = Enum.map(:binary.bin_to_list(bytes), &Metrics.advance_of(metrics, &1, font_size))
     width = Enum.sum(advances)
 
     graphemes = String.graphemes(text)
 
-    # Per-glyph x: when graphemes line up 1:1 with codes (the single-byte
-    # case), accumulate real advances; otherwise (ligatures / multi-byte)
-    # distribute the run width evenly — better than the old flat heuristic.
     glyph_xs = glyph_x_positions(graphemes, advances, x, width)
 
     frag = %TextFragment{text: text, x: x, y: y, width: width, font_size: font_size}
@@ -494,14 +459,12 @@ defmodule PdfEx.Content.Interpreter do
     }
   end
 
-  # 1:1 grapheme<->code (single-byte): accumulate real advances.
   defp glyph_x_positions(graphemes, advances, x, _width)
        when length(graphemes) == length(advances) do
     {xs, _} = Enum.map_reduce(advances, x, fn adv, cx -> {cx, cx + adv} end)
     xs
   end
 
-  # count mismatch (ligatures / multi-byte): distribute the run width evenly.
   defp glyph_x_positions(graphemes, _advances, x, width),
     do: distribute(length(graphemes), x, width)
 
@@ -512,13 +475,10 @@ defmodule PdfEx.Content.Interpreter do
     Enum.map(0..(n - 1), fn i -> x + i * step end)
   end
 
-  # Decoded text may contain raw non-UTF8 bytes (fonts without ToUnicode);
-  # fall back to the first byte rather than raising.
   defp char_code_of(<<cp::utf8, _::binary>>), do: cp
   defp char_code_of(<<b, _::binary>>), do: b
   defp char_code_of(_), do: 0
 
-  # Continue glyph numbering across multiple strings of one TJ op.
   defp glyph_index_offset(state) do
     case state.glyphs do
       [%Glyph{show_op_index: prev_op, glyph_index: prev_idx} | _] ->
@@ -535,7 +495,6 @@ defmodule PdfEx.Content.Interpreter do
     final_state =
       Enum.reduce(array, state, fn
         {:literal_string, bytes}, s ->
-          # Pin the ordinal: every string in this TJ belongs to the same show op.
           s2 = emit_fragment(%{s | show_op_index: op_index}, bytes)
           %{s2 | show_op_index: op_index}
 
@@ -544,7 +503,6 @@ defmodule PdfEx.Content.Interpreter do
           %{s2 | show_op_index: op_index}
 
         {:number, kern}, s ->
-          # Kerning adjustments (negative = move right in text space units / 1000)
           {a, b, c, d, e, f} = s.tm
           adjust = -kern / 1000.0 * s.font_size
           %{s | tm: {a, b, c, d, e + adjust, f}}
@@ -563,16 +521,10 @@ defmodule PdfEx.Content.Interpreter do
     Decoder.decode(bytes, decoder)
   end
 
-  # ---------------------------------------------------------------------------
-  # Matrix math
-  # ---------------------------------------------------------------------------
-
-  # Translate the text line matrix by (tx, ty) in text space
   defp translate_matrix({a, b, c, d, e, f}, tx, ty) do
     {a, b, c, d, e + tx * a + ty * c, f + tx * b + ty * d}
   end
 
-  # Advance the text matrix by `width` along the current x direction
   defp advance_text_matrix({a, b, c, d, e, f}, width) do
     {a, b, c, d, e + width * a, f + width * b}
   end

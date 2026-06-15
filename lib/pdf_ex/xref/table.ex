@@ -3,9 +3,6 @@ defmodule PdfEx.XRef.Table do
 
   alias PdfEx.COS.{Lexer, Parser}
 
-  # 10-digit offset + SP + 5-digit gen + SP + type char = 18 bytes. The spec
-  # mandates a 2-byte EOL after this (20 bytes total), but real-world
-  # producers emit a bare LF (19 bytes) — we consume the EOL leniently.
   @entry_fixed 18
 
   @spec parse(binary(), non_neg_integer()) ::
@@ -42,7 +39,6 @@ defmodule PdfEx.XRef.Table do
     end
   end
 
-  # Advance past whatever end-of-line comes after the section header line
   defp advance_past_eol(bin, offset) when offset >= byte_size(bin), do: offset
 
   defp advance_past_eol(bin, offset) do
@@ -91,8 +87,6 @@ defmodule PdfEx.XRef.Table do
           Map.put(acc, {id, gen}, entry)
         )
       else
-        # Not a well-formed entry — stop here; parse_sections/trailer
-        # handling will surface the malformation as a tagged error.
         _ -> {acc, offset}
       end
     end

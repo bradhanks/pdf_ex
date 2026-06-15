@@ -18,7 +18,6 @@ defmodule PdfEx.XRef.Builder do
     header <> Enum.map_join(chunk, "", &render_entry/1)
   end
 
-  # Gen 65535 marks an object never to be reused (§7.5.4): clamp, don't grow.
   defp render_entry({{_id, gen}, :free}), do: entry_line(0, min(gen + 1, 65535), "f")
 
   defp render_entry({{_id, gen}, offset}) when is_integer(offset),
@@ -30,8 +29,6 @@ defmodule PdfEx.XRef.Builder do
     o <> " " <> g <> " " <> type <> " \n"
   end
 
-  # Chunks accumulate newest-first so extending a run and reading its previous
-  # entry are both O(1); everything is re-reversed once at the end.
   defp chunk_contiguous([], acc),
     do: acc |> Enum.map(&Enum.reverse/1) |> Enum.reverse()
 
