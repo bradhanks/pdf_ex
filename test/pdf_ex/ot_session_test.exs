@@ -72,6 +72,26 @@ defmodule PdfEx.OTSessionTest do
     Session.close(id)
   end
 
+  test "the OT log is bounded; a submit older than the retained window is rejected" do
+    Application.put_env(:pdf_ex, :max_ot_log, 2)
+    on_exit(fn -> Application.delete_env(:pdf_ex, :max_ot_log) end)
+
+    {id, doc, glyphs} = open_two_run()
+    uid = run_first(glyphs, 0).id
+
+    # Three accepted moves on the same glyph advance the version to 3; with a
+    # cap of 2, the version-1 entry is pruned and the floor advances past 0.
+    for _ <- 1..3 do
+      {:ok, p} = OT.pending(doc, %Op.MoveGlyph{uid: uid, x: 10.0, y: 10.0}, 0)
+      assert {:ok, _op, _v} = Session.submit_op(id, p)
+    end
+
+    {:ok, stale} = OT.pending(doc, %Op.MoveGlyph{uid: uid, x: 5.0, y: 5.0}, 0)
+    assert {:error, %PdfEx.Error{reason: :version_desync}} = Session.submit_op(id, stale)
+
+    Session.close(id)
+  end
+
   test "concurrent same-run deletes land on the correct shifted glyphs" do
     {:ok, doc} = PdfEx.open(PdfFixtures.abcde_run())
     {:ok, indexed} = Glyphs.index(doc)

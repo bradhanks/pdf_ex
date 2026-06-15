@@ -23,9 +23,23 @@ defmodule PdfEx.DocumentSessionServer do
 
   defp via(id), do: {:via, Registry, {PdfEx.SessionRegistry, id}}
 
+  # Cap on retained OT log entries. Submits whose base_version predates the
+  # retained window are rejected (we no longer hold the concurrent ops needed to
+  # transform them). Overridable via app env for testing.
+  @default_max_log 256
+
   @impl true
-  def init(document_id),
-    do: {:ok, %{document_id: document_id, dirty_set: %{}, version: 0, log: []}}
+  def init(document_id) do
+    {:ok,
+     %{
+       document_id: document_id,
+       dirty_set: %{},
+       version: 0,
+       log: [],
+       log_floor: 0,
+       max_log: Application.get_env(:pdf_ex, :max_ot_log, @default_max_log)
+     }}
+  end
 
   @impl true
   def handle_call({:apply, op}, _from, state) do
@@ -54,12 +68,13 @@ defmodule PdfEx.DocumentSessionServer do
     end
   end
 
-  defp do_submit(%{base_version: base} = _pending, state) when base > state.version do
-    # The client is ahead of the server — e.g. a crash reset version/log to 0
-    # while the cache kept the mutated doc (fix J is snapshot-only). Surface the
-    # desync instead of transforming against an empty log and mis-applying.
-    # TODO(roadmap): rehydrate version+log across restarts so post-crash OT
-    # submits transform correctly rather than being rejected.
+  defp do_submit(%{base_version: base} = _pending, state)
+       when base > state.version or base < state.log_floor do
+    # Rejected when the client is ahead of the server (e.g. a crash reset
+    # version/log to 0 while the cache kept the mutated doc — fix J is
+    # snapshot-only), OR when base_version predates the retained log window so
+    # the concurrent ops needed to transform it have been pruned. Either way,
+    # surface the desync instead of transforming against an incomplete log.
     {:reply, {:error, PdfEx.Error.new(:version_desync)}, state}
   end
 
@@ -76,21 +91,27 @@ defmodule PdfEx.DocumentSessionServer do
              {:ok, updated} <- Op.apply_op(doc, op) do
           CacheOwner.put(state.document_id, updated)
           v2 = state.version + 1
+          {log, floor} = append_log(state.log, state.log_floor, {v2, transformed}, state.max_log)
 
           {:reply, {:ok, op, v2},
-           %{
-             state
-             | version: v2,
-               # TODO(roadmap): `log` grows unbounded (and O(n) append) — every
-               # accepted submit is retained forever. Prune entries older than
-               # the oldest live client's base_version once we track connected
-               # clients; until then a long-lived session leaks Pending structs.
-               log: state.log ++ [{v2, transformed}],
-               dirty_set: updated.dirty_objects
-           }}
+           %{state | version: v2, log: log, log_floor: floor, dirty_set: updated.dirty_objects}}
         else
           {:error, _} = err -> {:reply, err, state}
         end
+    end
+  end
+
+  # Bound the log to the most recent max_log entries. When an entry is dropped,
+  # advance the floor to its version so a later submit based on (or before) it
+  # is rejected rather than transformed against a now-incomplete log.
+  defp append_log(log, floor, entry, max_log) do
+    appended = log ++ [entry]
+
+    if length(appended) > max_log do
+      [{dropped_version, _} | rest] = appended
+      {rest, dropped_version}
+    else
+      {appended, floor}
     end
   end
 
