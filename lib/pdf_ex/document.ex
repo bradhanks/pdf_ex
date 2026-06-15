@@ -1,4 +1,15 @@
 defmodule PdfEx.Document do
+  @moduledoc """
+  The immutable in-memory representation of an opened PDF.
+
+  Holds the original `source` bytes, the parsed `xref_map` and `trailer`, the
+  pending `dirty_objects` overlay (edits, applied at serialize time), and the
+  captured revision/xref style needed for byte-exact incremental updates. Lazy
+  projections (`glyphs`, `uid_index`) are derived on demand and reset whenever
+  the dirty overlay changes (see `commit_dirty/2`). Treated as opaque by
+  callers — construct it via `PdfEx.open/1`, never by hand.
+  """
+
   @type object_id() :: pos_integer()
   @type generation() :: non_neg_integer()
   @type ref_key() :: {object_id(), generation()}

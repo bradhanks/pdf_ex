@@ -1,8 +1,21 @@
 defmodule PdfEx do
   @moduledoc """
-  Native Elixir PDF dissection and ingestion engine.
+  Pure-Elixir PDF parsing and lossless surgery engine.
 
-  Zero external dependencies. No NIFs. No C bindings.
+  No NIFs, no C bindings, no external binaries — one runtime dependency
+  (`:telemetry`). This module is the read-oriented facade (`open/1`,
+  `page_count/1`, `pages/1`, `extract_text/1,2`); editing, projection, and
+  serialization live in dedicated modules:
+
+    * `PdfEx.Editor` — structural page ops (insert / delete / reorder)
+    * `PdfEx.ContentEdit` — run-level text replacement and glyph deletion
+    * `PdfEx.Convert` — visual & semantic HTML projection + reverse mutation
+    * `PdfEx.Serializer` — incremental (lossless) and full re-serialization
+    * `PdfEx.Session` — supervised collaborative editing sessions
+    * `PdfEx.Font.Surgery` — TrueType glyph-subset surgery
+
+  Every read/edit API is a pure function over an immutable `PdfEx.Document`;
+  malformed input never raises, it returns `{:error, PdfEx.Error.t()}`.
 
   ## Usage
 
