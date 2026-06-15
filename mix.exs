@@ -14,7 +14,8 @@ defmodule PdfEx.MixProject do
       deps: deps(),
       description:
         "Pure-Elixir PDF parsing and lossless surgery engine: parse, extract text, " <>
-          "edit pages, project to HTML, and serialize as byte-exact incremental updates.",
+          "edit page structure and text content, project to and from HTML, and " <>
+          "serialize as byte-exact incremental updates.",
       package: package(),
       docs: docs()
     ]
