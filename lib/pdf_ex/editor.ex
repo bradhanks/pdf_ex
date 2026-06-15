@@ -121,7 +121,14 @@ defmodule PdfEx.Editor do
   defp not_last([_only]), do: {:error, Error.new(:cannot_delete_last_page)}
   defp not_last(_), do: :ok
 
-  defp count_of(node, kids), do: node[:Count] || length(kids)
+  # A malformed /Count (non-integer) must not propagate into arithmetic; fall
+  # back to the actual kid count.
+  defp count_of(node, kids) do
+    case node[:Count] do
+      c when is_integer(c) -> c
+      _ -> length(kids)
+    end
+  end
 
   defp bump_counts(dirty, doc, refs, delta) do
     Enum.reduce(refs, dirty, fn ref, acc ->
@@ -135,7 +142,12 @@ defmodule PdfEx.Editor do
             value
         end
 
-      Map.put(acc, ref, {:update, Map.update(node, :Count, delta, &(&1 + delta))})
+      bump = fn
+        c when is_integer(c) -> c + delta
+        _ -> delta
+      end
+
+      Map.put(acc, ref, {:update, Map.update(node, :Count, delta, bump)})
     end)
   end
 

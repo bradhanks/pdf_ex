@@ -45,6 +45,21 @@ defmodule PdfEx.EditorTest do
       assert {:ok, %PdfEx.COS.Stream{raw_bytes: "BT ET"}} = Resolver.resolve(reopened, {6, 0})
     end
 
+    test "non-integer /Count is recomputed from kids instead of raising ArithmeticError" do
+      alias PdfEx.Support.PdfBuilder
+
+      pdf =
+        PdfBuilder.new()
+        |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R >>")
+        |> PdfBuilder.add_object("<< /Type /Pages /Count (foo) /Kids [3 0 R 4 0 R] >>")
+        |> PdfBuilder.add_object("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>")
+        |> PdfBuilder.add_object("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>")
+        |> PdfBuilder.build()
+
+      {:ok, doc} = PdfEx.open(pdf)
+      assert {:ok, _doc2} = Editor.delete_page(doc, 1)
+    end
+
     test "nested tree: every ancestor /Count decrements" do
       {:ok, doc} = PdfEx.open(PdfFixtures.nested_three_page())
 

@@ -158,6 +158,38 @@ defmodule PdfEx.HardeningRegressionTest do
     end
   end
 
+  describe "xref-stream offsets beyond 4 GiB (xref/stream_builder.ex)" do
+    test "a >4GiB offset widens /W and round-trips without truncation" do
+      big = 5_000_000_000
+
+      %Stream{dictionary: dict, raw_bytes: compressed} =
+        StreamBuilder.build_xref_stream(%{{4, 0} => big}, 5, %{})
+
+      [1, ow, 2] = dict[:W]
+      assert ow >= 5
+
+      <<1, offset::size(ow)-unit(8), 0::16>> = :zlib.uncompress(compressed)
+      assert offset == big
+    end
+  end
+
+  describe ":full mode dangling references (serializer.ex)" do
+    test "a reference to an unresolvable object becomes null, not a dangling ref" do
+      pdf =
+        PdfBuilder.new()
+        |> PdfBuilder.add_object("<< /Type /Catalog /Pages 2 0 R /Ghost 99 0 R >>")
+        |> PdfBuilder.add_object("<< /Type /Pages /Count 0 /Kids [] >>")
+        |> PdfBuilder.build()
+
+      {:ok, doc} = PdfEx.open(pdf)
+      out = Serializer.serialize(doc, mode: :full)
+
+      # The renumbered output must not carry a reference to the dropped object.
+      refute out =~ "99 0 R"
+      assert {:ok, _reopened} = PdfEx.open(out)
+    end
+  end
+
   # ---------------------------------------------------------------------------
   # pdf_ex.ex / page_tree.ex — non-dict /Root and /Pages must error, not raise
   # ---------------------------------------------------------------------------

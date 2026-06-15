@@ -80,7 +80,7 @@ defmodule PdfEx.Serializer do
       |> Map.take([:Root, :Info])
       |> put_id(doc.trailer[:ID])
       |> Map.put(:Size, new_size)
-      |> Map.put(:Prev, prev)
+      |> maybe_put_prev(prev)
 
     case doc.xref_style do
       :stream ->
@@ -165,7 +165,10 @@ defmodule PdfEx.Serializer do
 
   defp maybe_put_ref(map, _key, _other, _remap), do: map
 
-  defp remap_value(%Reference{id: id, gen: gen} = r, remap), do: Map.get(remap, {id, gen}, r)
+  # A reference whose target was dropped from the live set (unresolvable object,
+  # or a container we don't re-emit) becomes `null` rather than a dangling ref
+  # into the old, now-nonexistent numbering space.
+  defp remap_value(%Reference{id: id, gen: gen}, remap), do: Map.get(remap, {id, gen})
 
   defp remap_value(%Stream{dictionary: d, raw_bytes: b}, remap),
     do: %Stream{dictionary: remap_value(d, remap), raw_bytes: b}
@@ -199,4 +202,8 @@ defmodule PdfEx.Serializer do
   end
 
   defp put_id(trailer, _), do: trailer
+
+  # /Prev must be a byte offset; never emit `/Prev null` (unparseable chain).
+  defp maybe_put_prev(trailer, prev) when is_integer(prev), do: Map.put(trailer, :Prev, prev)
+  defp maybe_put_prev(trailer, _), do: trailer
 end
