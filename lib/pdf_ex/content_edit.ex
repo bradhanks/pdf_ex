@@ -59,6 +59,12 @@ defmodule PdfEx.ContentEdit do
     with {:ok, ctx} <- locate(doc, uid),
          {:glyph, _ref, _op, glyph_idx} <- ctx.indexed.uid_index[uid] do
       run = Decoder.decode(run_bytes(ctx.target), ctx.decoder)
+      # TODO(roadmap): glyph_idx is a GLYPH index but List.delete_at indexes
+      # graphemes. They diverge when a glyph decodes to "" (unknown Differences
+      # name) or to multiple graphemes, so an out-of-range idx silently returns
+      # the run unchanged and reports {:ok, unchanged} as success — or deletes
+      # the wrong grapheme. Guard the range + align glyph/grapheme indexing
+      # (same root cause as the encode reverse-map TODO in font/decoder.ex).
       shortened = run |> String.graphemes() |> List.delete_at(glyph_idx) |> Enum.join()
       replace_text(ctx.indexed, uid, shortened)
     else
