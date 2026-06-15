@@ -129,6 +129,73 @@ defmodule PdfEx.Support.PdfFixtures do
     header <> body <> xref_obj <> "startxref\n#{xref_offset}\n%%EOF\n"
   end
 
+  @doc """
+  A hybrid-reference PDF (ISO 32000 §7.5.8.4): a classic xref TABLE that old
+  readers use (where object 5 is marked free), plus a `/XRefStm` in the classic
+  trailer pointing at a compressed xref STREAM that holds object 5's real
+  (type-2, compressed-in-ObjStm) entry. Object 5 is resolvable ONLY by following
+  `/XRefStm`. Catalog references it via `/Special`.
+  """
+  def hybrid_xref_stm_pdf do
+    header = "%PDF-1.5\n%\xFF\xFF\xFF\xFF\n"
+
+    obj1 = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Special 5 0 R >>\nendobj\n"
+    obj2 = "2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n"
+
+    obj3 =
+      "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>\nendobj\n"
+
+    # ObjStm holding object 5 at relative offset 0; /First = byte_size("5 0\n").
+    objstm = "5 0\n<< /Count 42 >>"
+
+    obj4 =
+      "4 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Length #{byte_size(objstm)} >>\n" <>
+        "stream\n#{objstm}\nendstream\nendobj\n"
+
+    # xref stream: object 5 is type-2 (compressed in ObjStm 4, index 0).
+    payload = <<2, 4::32, 0::16>>
+    compressed = :zlib.compress(payload)
+
+    xref_dict =
+      "<< /Type /XRef /Size 7 /W [1 4 2] /Index [5 1] /Root 1 0 R " <>
+        "/Filter /FlateDecode /Length #{byte_size(compressed)} >>"
+
+    off1 = byte_size(header)
+    off2 = off1 + byte_size(obj1)
+    off3 = off2 + byte_size(obj2)
+    off4 = off3 + byte_size(obj3)
+    stm_off = off4 + byte_size(obj4)
+
+    obj6 = "6 0 obj\n#{xref_dict}\nstream\n#{compressed}\nendstream\nendobj\n"
+    classic_off = stm_off + byte_size(obj6)
+
+    entry = fn off, gen, type ->
+      "#{String.pad_leading("#{off}", 10, "0")} #{String.pad_leading("#{gen}", 5, "0")} #{type} \n"
+    end
+
+    table =
+      "xref\n0 7\n" <>
+        entry.(0, 65535, "f") <>
+        entry.(off1, 0, "n") <>
+        entry.(off2, 0, "n") <>
+        entry.(off3, 0, "n") <>
+        entry.(off4, 0, "n") <>
+        entry.(0, 0, "f") <>
+        entry.(stm_off, 0, "n")
+
+    trailer = "trailer\n<< /Size 7 /Root 1 0 R /XRefStm #{stm_off} >>\n"
+
+    header <>
+      obj1 <>
+      obj2 <>
+      obj3 <>
+      obj4 <>
+      obj6 <>
+      table <>
+      trailer <>
+      "startxref\n#{classic_off}\n%%EOF\n"
+  end
+
   @doc "Ordered MediaBox widths of a doc — the page-order fingerprint."
   def page_widths(doc) do
     {:ok, pages} = PdfEx.pages(doc)

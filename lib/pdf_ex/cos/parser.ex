@@ -259,6 +259,7 @@ defmodule PdfEx.COS.Parser do
     :Predictor,
     :W,
     :XRef,
+    :XRefStm,
     :BaseEncoding,
     :CIDToGIDMap,
     :DescendantFonts,

@@ -1,7 +1,16 @@
 defmodule PdfEx.XRef.WalkerTest do
   use ExUnit.Case, async: true
-  alias PdfEx.Support.PdfBuilder
+  alias PdfEx.Support.{PdfBuilder, PdfFixtures}
   alias PdfEx.{Resolver, Serializer}
+
+  test "hybrid-reference file: /XRefStm is followed so compressed-only objects resolve" do
+    {:ok, doc} = PdfEx.open(PdfFixtures.hybrid_xref_stm_pdf())
+
+    # Object 5 is marked free in the classic table and exists ONLY via the
+    # compressed xref stream pointed to by /XRefStm.
+    assert {:ok, %{Count: 42}} = Resolver.resolve(doc, {5, 0})
+    assert {:ok, 1} = PdfEx.page_count(doc)
+  end
 
   test "an incremental update overriding an existing object id wins over the original" do
     bytes =

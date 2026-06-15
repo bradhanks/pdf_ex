@@ -23,14 +23,14 @@ defmodule PdfEx.XRef.Walker do
       {:ok, {:keyword, :xref}, _} ->
         case Table.parse(bin, offset) do
           {:ok, new_entries, trailer, _next} ->
-            merged = Map.merge(new_entries, entries)
+            # Hybrid-reference files (ISO 32000 §7.5.8.4) carry /XRefStm in the
+            # classic trailer, pointing at a compressed xref stream that holds
+            # entries (incl. object-stream members) the classic table marks
+            # free. As a PDF 1.5+ reader the stream is authoritative, so its
+            # entries win over the same-revision classic table.
+            this_rev = merge_xref_stm(bin, trailer, new_entries)
+            merged = Map.merge(this_rev, entries)
             final_trailer = current_trailer || trailer
-            # TODO(roadmap): hybrid-reference files (PDF 1.5 backward-compat)
-            # carry /XRefStm <offset> in the classic trailer pointing at a
-            # compressed xref stream that holds entries for object-stream
-            # members. We follow only /Prev, so those objects are silently
-            # absent from the map -> pages/text come back empty/partial on
-            # common Acrobat hybrid output. Follow /XRefStm here too.
             prev = get_prev(trailer)
             walk(bin, prev, merged, final_trailer, depth + 1)
 
@@ -103,6 +103,22 @@ defmodule PdfEx.XRef.Walker do
     case Map.get(trailer, :Prev) do
       n when is_integer(n) and n >= 0 -> n
       _ -> nil
+    end
+  end
+
+  # Folds a classic trailer's /XRefStm cross-reference stream over the classic
+  # entries (stream wins). A missing or unparseable /XRefStm leaves the classic
+  # entries untouched — never an error.
+  defp merge_xref_stm(bin, trailer, classic_entries) do
+    case Map.get(trailer, :XRefStm) do
+      offset when is_integer(offset) and offset >= 0 ->
+        case StreamParser.parse(bin, offset) do
+          {:ok, stm_entries, _dict} -> Map.merge(classic_entries, stm_entries)
+          _ -> classic_entries
+        end
+
+      _ ->
+        classic_entries
     end
   end
 end
