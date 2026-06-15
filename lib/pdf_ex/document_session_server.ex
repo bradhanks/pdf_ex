@@ -46,7 +46,7 @@ defmodule PdfEx.DocumentSessionServer do
   defp do_apply(op, state) do
     with {:ok, doc} <- fetch_projection(state.document_id),
          {:ok, updated} <- Op.apply_op(doc, op) do
-      :ets.insert(CacheOwner.table(), {state.document_id, updated})
+      CacheOwner.put(state.document_id, updated)
 
       {:reply, {:ok, op},
        %{state | op_history: [op | state.op_history], dirty_set: updated.dirty_objects}}
@@ -66,7 +66,7 @@ defmodule PdfEx.DocumentSessionServer do
         with {:ok, doc} <- fetch_projection(state.document_id),
              {:ok, op} <- PdfEx.OT.materialize(doc, transformed),
              {:ok, updated} <- Op.apply_op(doc, op) do
-          :ets.insert(CacheOwner.table(), {state.document_id, updated})
+          CacheOwner.put(state.document_id, updated)
           v2 = state.version + 1
 
           {:reply, {:ok, op, v2},
@@ -83,9 +83,9 @@ defmodule PdfEx.DocumentSessionServer do
   end
 
   defp fetch_projection(doc_id) do
-    case :ets.lookup(CacheOwner.table(), doc_id) do
-      [{^doc_id, doc}] -> {:ok, doc}
-      [] -> {:error, PdfEx.Error.new(:no_session)}
+    case CacheOwner.fetch(doc_id) do
+      {:ok, doc} -> {:ok, doc}
+      :error -> {:error, PdfEx.Error.new(:no_session)}
     end
   end
 end

@@ -15,7 +15,7 @@ defmodule PdfEx.Session do
   @spec open(Document.t(), [{:id, doc_id()}]) :: {:ok, doc_id()} | {:error, term()}
   def open(%Document{} = doc, opts \\ []) do
     doc_id = Keyword.get_lazy(opts, :id, fn -> System.unique_integer([:positive]) end)
-    :ets.insert(CacheOwner.table(), {doc_id, doc})
+    CacheOwner.put(doc_id, doc)
 
     case DynamicSupervisor.start_child(
            PdfEx.SessionSupervisor,
@@ -43,9 +43,9 @@ defmodule PdfEx.Session do
   @doc "Reads the current document snapshot directly from the cache (bypasses the server)."
   @spec fetch(doc_id()) :: {:ok, Document.t()} | {:error, :no_session}
   def fetch(doc_id) do
-    case :ets.lookup(CacheOwner.table(), doc_id) do
-      [{^doc_id, doc}] -> {:ok, doc}
-      [] -> {:error, :no_session}
+    case CacheOwner.fetch(doc_id) do
+      {:ok, doc} -> {:ok, doc}
+      :error -> {:error, :no_session}
     end
   end
 
@@ -66,7 +66,7 @@ defmodule PdfEx.Session do
       nil -> :ok
     end
 
-    :ets.delete(CacheOwner.table(), doc_id)
+    CacheOwner.delete(doc_id)
     :ok
   end
 end
