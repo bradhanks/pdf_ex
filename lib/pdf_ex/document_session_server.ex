@@ -3,7 +3,7 @@ defmodule PdfEx.DocumentSessionServer do
 
   use GenServer, restart: :transient
 
-  alias PdfEx.{CacheOwner, Op}
+  alias PdfEx.{CacheOwner, Op, Telemetry}
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
@@ -29,7 +29,7 @@ defmodule PdfEx.DocumentSessionServer do
 
   @impl true
   def handle_call({:apply, op}, _from, state) do
-    :telemetry.span([:pdf_ex, :session, :apply], %{document_id: state.document_id}, fn ->
+    :telemetry.span(Telemetry.session_apply(), %{document_id: state.document_id}, fn ->
       result = do_apply(op, state)
       {result, %{}}
     end)
@@ -38,7 +38,7 @@ defmodule PdfEx.DocumentSessionServer do
   def handle_call(:version, _from, state), do: {:reply, state.version, state}
 
   def handle_call({:submit, pending}, _from, state) do
-    :telemetry.span([:pdf_ex, :session, :apply], %{document_id: state.document_id}, fn ->
+    :telemetry.span(Telemetry.session_apply(), %{document_id: state.document_id}, fn ->
       {do_submit(pending, state), %{}}
     end)
   end

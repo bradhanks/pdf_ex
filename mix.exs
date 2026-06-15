@@ -53,6 +53,7 @@ defmodule PdfEx.MixProject do
         "Core API": [PdfEx, PdfEx.Document, PdfEx.Error],
         Editing: [PdfEx.Editor, PdfEx.ContentEdit, PdfEx.Convert, PdfEx.Glyphs],
         "Collaboration (OTP)": [PdfEx.Session, PdfEx.Op, PdfEx.OT],
+        Observability: [PdfEx.Telemetry],
         Serialization: [PdfEx.Serializer],
         "Object types": [
           PdfEx.COS.Name,

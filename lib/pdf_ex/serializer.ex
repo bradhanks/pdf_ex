@@ -12,7 +12,7 @@ defmodule PdfEx.Serializer do
       accumulated revisions.
   """
 
-  alias PdfEx.{Document, Resolver}
+  alias PdfEx.{Document, Resolver, Telemetry}
   alias PdfEx.COS.{HexString, Reference, Stream}
   alias PdfEx.COS.Serializer, as: COS
   alias PdfEx.XRef.{Builder, StreamBuilder}
@@ -23,7 +23,7 @@ defmodule PdfEx.Serializer do
     mode = Keyword.get(opts, :mode, :incremental)
 
     :telemetry.span(
-      [:pdf_ex, :serialize],
+      Telemetry.serialize(),
       %{dirty: map_size(doc.dirty_objects), mode: mode},
       fn -> {serialize_mode(mode, doc, opts), %{}} end
     )
