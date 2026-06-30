@@ -42,8 +42,11 @@ defmodule PdfEx.Font.Decoder do
     "quotedblleft" => "“",
     "bullet" => "•",
     "ellipsis" => "…",
+    "ff" => "ff",
     "fi" => "fi",
-    "fl" => "fl"
+    "fl" => "fl",
+    "ffi" => "ffi",
+    "ffl" => "ffl"
   }
 
   @type to_unicode :: %{non_neg_integer() => String.t()}
@@ -176,8 +179,9 @@ defmodule PdfEx.Font.Decoder do
   defp normalize_base(:WinAnsiEncoding), do: :win_ansi
   # TODO(roadmap): MacRomanEncoding/StandardEncoding pass through as raw atoms
   # and then silently decode as latin1 — a no-op masquerading as support. Add
-  # real data-driven encoding tables (and the AGL for @glyph_map, currently ~12
-  # entries) behind a Font/Encoding behaviour selected by /Subtype.
+  # real data-driven base-encoding tables behind a Font/Encoding behaviour
+  # selected by /Subtype. (AGL algorithmic uni*/u* names are now resolved in
+  # glyph_name_to_char/1; the remaining gap is the named-glyph AGL table.)
   defp normalize_base(other), do: other
 
   defp decode_one_byte(bytes, to_unicode, encoding) do
@@ -219,5 +223,50 @@ defmodule PdfEx.Font.Decoder do
   defp latin1_to_utf8(code) when code < 128, do: <<code>>
   defp latin1_to_utf8(code), do: <<code::utf8>>
 
-  defp glyph_name_to_char(name), do: Map.get(@glyph_map, name, "")
+  defp glyph_name_to_char(name) do
+    # AGL names may carry a ".variant" suffix (e.g. "a.sc", "uni00E9.sc"); the
+    # base name before the first "." is what carries the character.
+    base = name |> String.split(".", parts: 2) |> hd()
+
+    case Map.fetch(@glyph_map, base) do
+      {:ok, char} -> char
+      :error -> agl_uni_name(base)
+    end
+  end
+
+  # Adobe Glyph List algorithmic mapping (AGL Specification, "Algorithmic
+  # mapping"): `uni` followed by one or more 4-hex-digit UTF-16 code units, and
+  # `u` followed by 4–6 hex digits for a single Unicode scalar. Subsetted fonts
+  # name glyphs this way constantly; anything that doesn't fit stays unmapped.
+  defp agl_uni_name("uni" <> hex)
+       when byte_size(hex) >= 4 and rem(byte_size(hex), 4) == 0 do
+    units =
+      for <<group::binary-size(4) <- hex>>, reduce: {:ok, <<>>} do
+        {:ok, acc} ->
+          case Integer.parse(group, 16) do
+            {unit, ""} -> {:ok, <<acc::binary, unit::16>>}
+            _ -> :error
+          end
+
+        :error ->
+          :error
+      end
+
+    with {:ok, utf16} <- units,
+         out when is_binary(out) <- :unicode.characters_to_binary(utf16, {:utf16, :big}) do
+      out
+    else
+      _ -> ""
+    end
+  end
+
+  defp agl_uni_name(<<?u, hex::binary>>)
+       when byte_size(hex) >= 4 and byte_size(hex) <= 6 do
+    case Integer.parse(hex, 16) do
+      {cp, ""} when cp in 0x0..0xD7FF or cp in 0xE000..0x10FFFF -> <<cp::utf8>>
+      _ -> ""
+    end
+  end
+
+  defp agl_uni_name(_), do: ""
 end
